@@ -1,2 +1,1 @@
-# SPA fallback (utile si on ajoute des routes plus tard)
-/*    /index.html   200
+# Syntonie : page unique servie à la racine — aucun _redirects nécessaire (évite la boucle de validation Wrangler).
