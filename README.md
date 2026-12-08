@@ -28,7 +28,7 @@ Bouton **👤 Compte** en haut : crée un compte (e-mail + mot de passe) et tout
 
 Mise en place (gratuite, ~10 min) :
 1. Crée un projet sur [console.firebase.google.com](https://console.firebase.google.com) (tier gratuit Spark suffisant).
-2. **Authentication** → Sign-in method → activer **E-mail/Mot de passe**.
+2. **Authentication** → Sign-in method → activer **E-mail/Mot de passe** et/ou **Google** (bouton « Continuer avec Google » dans l'app). Pour Google : choisir un **e-mail de support** (Paramètres du projet → « E-mail de support du projet »), puis dans Authentication → **Settings → Authorized domains**, ajouter `happybug01.github.io` (sinon la popup est bloquée : `auth/unauthorized-domain`). Aucun client ID à créer : Firebase gère tout.
 3. **Firestore Database** → Create database (mode test ou production) → onglet **Règles**, colle :
    ```
    rules_version = '2';

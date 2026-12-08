@@ -63,6 +63,13 @@ export const account = {
     const { signInWithEmailAndPassword } = await import(FB + '/firebase-auth.js');
     await signInWithEmailAndPassword(this._auth, email, password);
   },
+  async loginGoogle() {
+    const authMod = await import(FB + '/firebase-auth.js');
+    const provider = new authMod.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    const cred = await authMod.signInWithPopup(this._auth, provider);
+    return cred.user;
+  },
   async logout() {
     const { signOut } = await import(FB + '/firebase-auth.js');
     await signOut(this._auth);

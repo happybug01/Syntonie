@@ -412,6 +412,7 @@ function openAccountModal() {
   el.accFirebaseNote.textContent = account.enabled
     ? ''
     : '⚠️ Mode local uniquement : remplis firebase-config.js (voir README « Compte ») pour activer les comptes et la synchro.';
+  document.getElementById('acc-google').style.display = account.enabled ? '' : 'none';
   updateAccSync();
 }
 el.btnAccount.onclick = openAccountModal;
@@ -434,6 +435,14 @@ $('#acc-signup').onclick = async () => {
   } catch (e) { el.accStatus.textContent = e.message; el.accStatus.classList.add('error'); }
 };
 $('#acc-logout').onclick = async () => { try { await account.logout(); } catch (e) { el.accStatus.textContent = e.message; } };
+$('#acc-google').onclick = async () => {
+  el.accStatus.classList.remove('error');
+  el.accStatus.textContent = 'Connexion Google…';
+  try {
+    await account.loginGoogle();
+    el.accStatus.textContent = 'Connecté avec Google ✅ (synchro en cours…)';
+  } catch (e) { el.accStatus.textContent = e.message; el.accStatus.classList.add('error'); }
+};
 
 // ============================================================
 // MES RADIOS (persistées) + RADIO DES TITRES LIKÉS
