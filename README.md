@@ -29,16 +29,19 @@ Bouton **👤 Compte** en haut : crée un compte (e-mail + mot de passe) et tout
 Mise en place (gratuite, ~10 min) :
 1. Crée un projet sur [console.firebase.google.com](https://console.firebase.google.com) (tier gratuit Spark suffisant).
 2. **Authentication** → Sign-in method → activer **E-mail/Mot de passe** et/ou **Google** (bouton « Continuer avec Google » dans l'app). Pour Google : choisir un **e-mail de support** (Paramètres du projet → « E-mail de support du projet »), puis dans Authentication → **Settings → Authorized domains**, ajouter `happybug01.github.io` (sinon la popup est bloquée : `auth/unauthorized-domain`). Aucun client ID à créer : Firebase gère tout.
-3. **Firestore Database** → Create database (mode test ou production) → onglet **Règles**, colle :
+3. **Firestore Database** → Créer en mode **production** → région `europe-west` → onglet **Règles**, colle (couvre le doc utilisateur ET le cache audio `audio/…`) :
    ```
    rules_version = '2';
    service cloud.firestore {
      match /databases/{database}/documents {
-       match /users/{userId} { allow read, write: if request.auth != null && request.auth.uid == userId; }
+       match /users/{userId}/{allPaths=**} {
+         allow read, write: if request.auth != null && request.auth.uid == userId;
+       }
      }
    }
    ```
-   (chaque utilisateur ne voit que SON document — qui contient ses tokens Spotify et sa clé ElevenLabs : ne partage jamais ton compte)
+   (chaque utilisateur ne voit que SES données — tokens Spotify, clé ElevenLabs, cache des voix : ne partage jamais ton compte)
+   > ℹ️ **Storage n'est pas nécessaire** : depuis 2024 il exige le plan payant Blaze. Le cache cloud des voix ElevenLabs passe par **Firestore** (gratuit, inclus dans Spark), sous forme de petits documents `users/{uid}/audio/{key}`.
 4. Paramètres du projet → « Vos applications » → ajoute une app **Web** → copie la `firebaseConfig`.
 5. Copie `firebase-config.example.js` en `firebase-config.js` et colle la config (laisse `YOUR_API_KEY` = mode local sans compte).
 
@@ -53,17 +56,7 @@ Le site est 100 % statique (`index.html` + modules + `_headers` + `_redirects` +
 3. Déploiement terminé → URL `https://<projet>.pages.dev` **en HTTPS automatique** (PWA installable ✅, service worker ✅, ElevenLabs/Spotify/iTunes/Deezer appellent l'API depuis le navigateur ✅).
 4. Dashboard Spotify de ton app → Settings → **Redirect URI** = `https://<projet>.pages.dev/` (HTTPS obligatoire hors localhost).
 5. Domaine perso plus tard : achat ~2–10 €/an (Cloudflare Registrar, Porkbun) → Pages → Custom domains → Cloudflare gère le certificat HTTPS. Évite freehosting.com (pas de HTTPS fiable) et les sous-domaines gratuits non garantis SSL.
-6. Règles Firebase Firestore + **règles Storage** (pour le cache cloud des voix) :
-   ```
-   rules_version = '2';
-   service firebase.storage {
-     match /b/{bucket}/o {
-       match /users/{userId}/{allPaths=**} { allow read, write: if request.auth != null && request.auth.uid == userId; }
-     }
-   }
-   ```
-
-**Voix ElevenLabs mises en cache dans le cloud** : chaque voix/jingle généré est stocké dans Firebase Storage (`users/{uid}/audio/…`) quand tu es connecté à ton compte. Sur un autre appareil, la même annonce est **téléchargée depuis le cloud au lieu d'être regénérée** → le forfait gratuit de 10 000 caractères/mois n'est presque jamais touché. Cache local LRU (~3 Mo) en complément.
+**Voix ElevenLabs mises en cache dans le cloud (Firestore, 100 % gratuit)** : chaque voix/jingle généré est stocké comme document `users/{uid}/audio/{hash}` quand tu es connecté à ton compte. Sur un autre appareil, la même annonce est **lue depuis le cloud au lieu d'être regénérée** → le forfait gratuit de 10 000 caractères/mois n'est presque jamais touché. Cache local LRU (~3 Mo) en complément. (Firebase Storage exigerait le plan payant Blaze — on ne l'utilise pas.)
 
 ## 📱 Site web (PWA) ou APK ?
 

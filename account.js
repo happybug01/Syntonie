@@ -23,23 +23,21 @@ export const account = {
   user: null,          // {uid, email} ou null
   ready: false,
   lastSync: null,
-  _app: null, _auth: null, _db: null, _storage: null, _pushTimer: null,
+  _app: null, _auth: null, _db: null, _pushTimer: null,
 
-  get storage() { return this._storage; },
+  get db() { return this._db; },
 
   async init() {
     if (!this.enabled) { this.ready = true; return; }
     try {
-      const [appMod, authMod, fsMod, stMod] = await Promise.all([
+      const [appMod, authMod, fsMod] = await Promise.all([
         import(FB + '/firebase-app.js'),
         import(FB + '/firebase-auth.js'),
         import(FB + '/firebase-firestore.js'),
-        import(FB + '/firebase-storage.js'),
       ]);
       this._app = appMod.initializeApp(firebaseConfig);
       this._auth = authMod.getAuth(this._app);
-      this._db = fsMod.getFirestore(this._app);
-      this._storage = stMod.getStorage(this._app); // cache audio des voix (ElevenLabs)
+      this._db = fsMod.getFirestore(this._app); // données + cache audio des voix (gratuit, plan Spark)
       authMod.onAuthStateChanged(this._auth, async (u) => {
         this.user = u ? { uid: u.uid, email: u.email } : null;
         if (u) await this.syncDown();

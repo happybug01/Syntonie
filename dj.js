@@ -52,28 +52,25 @@ function cacheSet(key, b64) {
 // migration : anciens jingles stockés à part
 try { for (const k of Object.keys(localStorage)) if (k.startsWith('rp.jingle64.')) localStorage.removeItem(k); } catch { /* ignore */ }
 
-// ---------- cache CLOUD des sons (Firebase Storage) ----------
-// Grâce au compte, une voix/jingle généré sur un appareil est réutilisé
-// sur tous les autres -> le quota ElevenLabs gratuit n'est jamais gaspillé.
+// ---------- cache CLOUD des sons (Firestore, GRATUIT plan Spark) ----------
+// Storage exige le plan payant Blaze -> on stocke les sons comme petits
+// documents Firestore users/{uid}/audio/{key} (b64, < 1 Mo). Grâce au compte,
+// une voix/jingle généré sur un appareil est réutilisé sur tous les autres
+// -> le quota ElevenLabs gratuit n'est jamais gaspillé.
 async function cloudGet(key) {
   try {
-    if (!account.user || !account.storage) return null;
-    const { ref, getBytes } = await import(FB_BASE + '/firebase-storage.js');
-    const bytes = new Uint8Array(await getBytes(ref(account.storage, `users/${account.user.uid}/audio/${key}.mp3`)));
-    let bin = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-    return btoa(bin);
+    if (!account.user || !account.db) return null;
+    const { doc, getDoc } = await import(FB_BASE + '/firebase-firestore.js');
+    const snap = await getDoc(doc(account.db, 'users', account.user.uid, 'audio', key));
+    return snap.exists() ? snap.data().b64 : null;
   } catch { return null; } // offline / pas de compte / pas encore généré ailleurs
 }
 async function cloudSet(key, b64) {
   try {
-    if (!account.user || !account.storage || !b64 || b64.length > 1_200_000) return; // garde-fou ~900 Ko audio
-    const { ref, uploadBytes } = await import(FB_BASE + '/firebase-storage.js');
-    const bin = atob(b64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    await uploadBytes(ref(account.storage, `users/${account.user.uid}/audio/${key}.mp3`), bytes, { contentType: 'audio/mpeg' });
-  } catch { /* offline ou quota storage : le cache local suffit */ }
+    if (!account.user || !account.db || !b64 || b64.length > 900_000) return; // limite doc Firestore 1 Mo
+    const { doc, setDoc } = await import(FB_BASE + '/firebase-firestore.js');
+    await setDoc(doc(account.db, 'users', account.user.uid, 'audio', key), { b64, ts: Date.now() });
+  } catch { /* offline : le cache local suffit */ }
 }
 
 const b64ToBlob = (b64, mime = 'audio/mpeg') => {
