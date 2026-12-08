@@ -1,0 +1,772 @@
+// ============================================================
+// app.js — câblage de l'interface
+// ============================================================
+import { spotify, deezer, apple, parseImport, resolveList, DEMO_TRACKS, fmtTime } from './platforms.js';
+import { createRadio, STATIONS } from './radio.js';
+import { Player } from './player.js';
+import { dj, PERSONAS } from './dj.js';
+import { account } from './account.js';
+
+const $ = (s) => document.querySelector(s);
+
+const el = {
+  home: $('#screen-home'), radio: $('#screen-radio'),
+  statusSpotify: $('#status-spotify'), statusDeezer: $('#status-deezer'),
+  statusApple: $('#status-apple'), statusFile: $('#status-file'),
+  inputDeezer: $('#input-deezer'), inputApple: $('#input-apple'),
+  picker: $('#playlist-picker'), pickerTitle: $('#picker-title'),
+  pickerSearch: $('#picker-search'), pickerList: $('#picker-list'),
+  stationTitle: $('#station-title'), stationSub: $('#station-sub'),
+  art: $('#np-art'), artWrap: document.querySelector('.art-wrap'),
+  viz: $('#viz'), npTitle: $('#np-title'), npArtist: $('#np-artist'), npWhy: $('#np-why'),
+  btnPlay: $('#btn-playpause'), btnSkip: $('#btn-skip'), btnLike: $('#btn-like'), btnDislike: $('#btn-dislike'),
+  volume: $('#volume'), seek: $('#seek'), timeCur: $('#time-cur'), timeDur: $('#time-dur'),
+  stationChips: $('#station-chips'), queueList: $('#queue-list'), nowCluster: $('#now-cluster'),
+  profilePanel: $('#profile-panel'), profileGenres: $('#profile-genres'), profileStats: $('#profile-stats'),
+  modal: $('#modal-spotify'), redirectUri: $('#redirect-uri'), inputClientId: $('#input-client-id'),
+  statusModal: $('#status-modal'), toast: $('#toast'),
+  djModal: $('#modal-dj'), djKey: $('#dj-key'), djVoice: $('#dj-voice'), djModel: $('#dj-model'),
+  djFreq: $('#dj-freq'), djEnabled: $('#dj-enabled'), djStatus: $('#dj-status'), djLive: $('#dj-live'),
+  djEngine: $('#dj-engine'), djJingles: $('#dj-jingles'), djCache: $('#dj-cache'), djQuota: $('#dj-quota'),
+  accModal: $('#modal-account'), accStatus: $('#acc-status'), accSync: $('#acc-sync'),
+  accFirebaseNote: $('#acc-firebase-note'), btnAccount: $('#btn-account'),
+};
+
+let platform = null;
+let radio = null;
+const player = new Player();
+let pickerCtx = null;
+let playlistLabel = '';
+let playToken = 0;      // invalide les lectures en attente si l'utilisateur skip
+let djCounter = 0;
+let isFirstTrack = true;
+
+// ---------- persistance : radios & titres likés ----------
+const store = {
+  get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
+};
+const getRadios = () => store.get('rp.radios', []);
+const getLikedTracks = () => store.get('rp.likedTracks', []);
+const liked = new Set(getLikedTracks().map(t => t.id));
+let currentRadioName = 'Radio Perso';
+let currentAnimator = PERSONAS[0].name;
+let currentVoice = null; // voix propre à la radio {engine, voiceId, sysVoice}
+let resumePositionMs = 0; // position de reprise d'une radio déjà écoutée
+
+const cleanLabel = (s) => (s || 'Perso').replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 40) || 'Perso';
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+// Vrai nom de station, dérivé de la playlist (généré UNE fois à la création, puis mémorisé avec la radio)
+const LIKED_NAMES = ['Cœur FM ❤️', 'Radio Cœur', 'La Fréquence du Cœur', 'Ondes du Cœur ❤️'];
+const DEMO_NAMES = ['Syntonie Démo', 'Onde Test 📻', 'Fréquence Démo'];
+function stationNameFor(label, kind = 'playlist') {
+  if (kind === 'liked') {
+    if (!localStorage.getItem('rp.likedRadioName')) localStorage.setItem('rp.likedRadioName', pick(LIKED_NAMES));
+    return localStorage.getItem('rp.likedRadioName');
+  }
+  if (kind === 'demo') return pick(DEMO_NAMES);
+  const c = cleanLabel(label);
+  const patterns = [
+    () => `Radio ${c}`, () => `${c} FM`, () => `Fréquence ${c}`, () => `Ondes ${c}`,
+    () => `${c} Live`, () => `${c} Station`, () => `Le ${c} Club`, () => `${c} Vibes`,
+    () => `La ${c} Wave`, () => `${c} Sessions`,
+  ];
+  return pick(patterns)();
+}
+const platformFor = (id) => (id === 'spotify' && !spotify.hasToken() ? deezer : ({ spotify, deezer, apple }[id] || deezer));
+
+function saveRadio(platformObj, tracks, label, name, animator) {
+  const prev = getRadios().find(r => r.platform === platformObj.id && r.label === label);
+  const radios = getRadios().filter(r => !(r.platform === platformObj.id && r.label === label));
+  radios.unshift({
+    id: prev?.id || 'r' + Date.now(), platform: platformObj.id, label, name, animator,
+    voice: prev?.voice || { engine: dj.engine, voiceId: dj.voiceId, sysVoice: dj.sysVoice }, // voix de l'animateur de CETTE radio
+    seeds: tracks.slice(0, 100), createdAt: prev?.createdAt || Date.now(),
+    state: prev?.state || null, // continuité d'antenne : file + morceau en cours + position
+  });
+  store.set('rp.radios', radios.slice(0, 20));
+  account.touch();
+}
+
+// ---------- continuité d'antenne : sauvegarde file/morceau/position ----------
+let saveStateTimer = null;
+function saveStateNow() {
+  if (!radio || !radio.current || !platform) return;
+  const rec = getRadios().find(r => r.platform === platform.id && r.label === playlistLabel);
+  if (!rec) return;
+  rec.state = { queue: radio.queue, current: radio.current, positionMs: Math.floor(player.positionMs), updatedAt: Date.now() };
+  store.set('rp.radios', getRadios());
+  account.touch();
+}
+function scheduleSaveState() {
+  clearTimeout(saveStateTimer);
+  saveStateTimer = setTimeout(saveStateNow, 1500);
+}
+window.addEventListener('beforeunload', saveStateNow);
+
+// ---------- utilitaires UI ----------
+let toastTimer = null;
+function toast(msg) {
+  el.toast.textContent = msg;
+  el.toast.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.toast.classList.add('hidden'), 3500);
+}
+const setStatus = (node, msg, isErr = false) => {
+  node.textContent = msg;
+  node.classList.toggle('error', isErr);
+};
+const showScreen = (name) => {
+  el.home.classList.toggle('active', name === 'home');
+  el.radio.classList.toggle('active', name === 'radio');
+};
+const PLACEHOLDER_ART = 'data:image/svg+xml,' + encodeURIComponent(
+  `<svg xmlns='http://www.w3.org/2000/svg' width='600' height='600'><rect width='600' height='600' fill='#1d1d2a'/><text x='300' y='340' font-size='140' text-anchor='middle'>📻</text></svg>`);
+
+// anneau de progression autour du vinyle
+const ringFg = document.querySelector('#ring-fg');
+const RING_C = 2 * Math.PI * 132;
+const setRing = (ratio) => { if (ringFg) ringFg.style.strokeDashoffset = String(RING_C * (1 - Math.min(1, Math.max(0, ratio)))); };
+
+// ============================================================
+// CONNEXION — SPOTIFY
+// ============================================================
+$('#btn-spotify-connect').onclick = async () => {
+  setStatus(el.statusSpotify, '');
+  try {
+    if (!spotify.hasToken()) {
+      if (!spotify.clientId) { openModal(); return; }
+      await spotify.startAuth(); // redirige vers Spotify
+      return;
+    }
+    setStatus(el.statusSpotify, 'Connecté ✔ chargement de tes playlists…');
+    await spotify.me();
+    await loadMyPlaylists();
+  } catch (e) {
+    setStatus(el.statusSpotify, e.message, true);
+  }
+};
+
+async function loadMyPlaylists() {
+  const list = await spotify.myPlaylists();
+  setStatus(el.statusSpotify, `${list.length} playlists trouvées — choisis-en une 👇`);
+  showPicker('Spotify — tes playlists', list, { type: 'spotify' }, async (item) => {
+    setStatus(el.statusSpotify, `Analyse de « ${item.name} »…`);
+    const tracks = await spotify.playlistTracks(item.id);
+    startRadio(spotify, tracks, item.name);
+  });
+}
+
+// modale configuration Client ID
+function openModal() {
+  el.redirectUri.textContent = spotify.redirectUri();
+  el.inputClientId.value = spotify.clientId;
+  el.modal.classList.remove('hidden');
+}
+$('#btn-spotify-config').onclick = openModal;
+$('#btn-close-modal').onclick = () => el.modal.classList.add('hidden');
+$('#btn-copy-redirect').onclick = async () => {
+  try { await navigator.clipboard.writeText(el.redirectUri.textContent); toast('Redirect URI copiée 📋'); }
+  catch { toast('Copie manuelle : ' + el.redirectUri.textContent); }
+};
+$('#btn-save-client-id').onclick = () => {
+  const v = el.inputClientId.value.trim();
+  if (!v) { el.statusModal.textContent = 'Colle ton Client ID.'; el.statusModal.classList.add('error'); return; }
+  spotify.clientId = v;
+  localStorage.setItem('rp.spotify.clientId', v);
+  account.touch();
+  el.statusModal.classList.remove('error');
+  el.statusModal.textContent = 'Client ID enregistré ✔ Tu peux maintenant te connecter.';
+};
+
+// retour OAuth Spotify au chargement de la page
+(async () => {
+  if (new URLSearchParams(location.search).get('code')) {
+    try {
+      if (await spotify.handleCallback()) {
+        toast('Spotify connecté ✅');
+        await spotify.me();
+        await loadMyPlaylists();
+      }
+    } catch (e) { setStatus(el.statusSpotify, e.message, true); }
+  } else if (spotify.hasToken()) {
+    setStatus(el.statusSpotify, 'Session Spotify active ✔');
+  }
+  account.init(); // compte + synchro cloud (no-op si Firebase non configuré)
+  updateAccountBtn();
+  renderMyRadios();
+})();
+
+// ============================================================
+// CONNEXION — DEEZER
+// ============================================================
+$('#btn-deezer-go').onclick = async () => {
+  const v = el.inputDeezer.value.trim();
+  if (!v) return;
+  setStatus(el.statusDeezer, 'Chargement…');
+  try {
+    if (deezer.playlistIdFrom(v)) {
+      const { name, tracks } = await deezer.playlistTracks(v);
+      if (!tracks.length) throw new Error('Playlist vide.');
+      startRadio(deezer, tracks, name);
+    } else {
+      const res = await deezer.searchPlaylists(v);
+      setStatus(el.statusDeezer, res.length ? `${res.length} playlists trouvées 👇` : 'Aucune playlist trouvée.', !res.length);
+      showPicker(`Deezer — « ${v} »`, res, { type: 'deezer' }, async (item) => {
+        setStatus(el.statusDeezer, `Analyse de « ${item.name} »…`);
+        const { name, tracks } = await deezer.playlistTracks(item.id);
+        startRadio(deezer, tracks, name);
+      });
+    }
+  } catch (e) { setStatus(el.statusDeezer, e.message, true); }
+};
+
+// ============================================================
+// CONNEXION — APPLE MUSIC / LISTE COLLÉE
+// ============================================================
+$('#btn-apple-go').onclick = async () => {
+  const v = el.inputApple.value.trim();
+  if (!v) return;
+  if (/music\.apple\.com/i.test(v)) {
+    setStatus(el.statusApple, 'Lecture via MusicKit…');
+    try {
+      const { name, tracks } = await apple.playlistTracks(v);
+      if (!tracks.length) throw new Error('Playlist vide.');
+      startRadio(apple, tracks, 'Apple Music · ' + name);
+    } catch (e) { setStatus(el.statusApple, e.message, true); }
+  } else {
+    const items = parseImport(v);
+    if (!items.length) { setStatus(el.statusApple, 'Aucun morceau reconnu dans ce texte.', true); return; }
+    setStatus(el.statusApple, `${items.length} morceaux détectés, résolution…`);
+    const tracks = await resolveList(items, (i, n) => setStatus(el.statusApple, `Résolution ${i}/${n}…`));
+    startRadio(deezer, tracks, 'Apple Music (liste collée)');
+  }
+};
+
+// ============================================================
+// IMPORT FICHIER + DÉMO
+// ============================================================
+$('#input-file').onchange = async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  setStatus(el.statusFile, `Lecture de ${f.name}…`);
+  const items = parseImport(await f.text());
+  if (!items.length) { setStatus(el.statusFile, 'Aucun morceau reconnu dans ce fichier.', true); return; }
+  setStatus(el.statusFile, `${items.length} morceaux détectés, résolution…`);
+  const tracks = await resolveList(items, (i, n) => setStatus(el.statusFile, `Résolution ${i}/${n}…`));
+  startRadio(deezer, tracks, f.name);
+};
+
+$('#btn-demo').onclick = async (e) => {
+  const btn = e.target;
+  btn.disabled = true;
+  try {
+    const items = DEMO_TRACKS.map(([artist, title]) => ({ artist, title }));
+    const tracks = await resolveList(items, (i, n) => { btn.textContent = `Résolution ${i}/${n}…`; });
+    startRadio(deezer, tracks, 'Démo', { kind: 'demo' });
+  } finally { btn.disabled = false; btn.textContent = 'Lancer la démo'; }
+};
+
+// ============================================================
+// PICKER DE PLAYLISTS
+// ============================================================
+function showPicker(title, items, ctx, onPick) {
+  pickerCtx = { ...ctx, onPick, all: items };
+  el.pickerTitle.textContent = title;
+  el.pickerSearch.value = '';
+  el.picker.classList.remove('hidden');
+  renderPicker(items);
+  el.picker.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function renderPicker(items) {
+  el.pickerList.innerHTML = '';
+  for (const it of items) {
+    const li = document.createElement('li');
+    li.innerHTML = `<img src="${it.cover || PLACEHOLDER_ART}" onerror="this.src='${PLACEHOLDER_ART}'" alt="">
+      <div><div class="pl-name"></div><div class="pl-meta">${it.count || 0} morceaux${it.owner ? ' · ' + it.owner : ''}</div></div>`;
+    li.querySelector('.pl-name').textContent = it.name;
+    li.onclick = () => pickerCtx && pickerCtx.onPick(it);
+    el.pickerList.appendChild(li);
+  }
+}
+el.pickerSearch.addEventListener('input', async () => {
+  if (!pickerCtx) return;
+  const q = el.pickerSearch.value.trim();
+  if (q.length < 2) { renderPicker(pickerCtx.all); return; }
+  try {
+    const res = pickerCtx.type === 'spotify' ? await spotify.searchPlaylists(q) : await deezer.searchPlaylists(q);
+    renderPicker(res);
+  } catch { /* garde la liste courante */ }
+});
+
+// ============================================================
+// DJ VOCAL — ElevenLabs
+// ============================================================
+function openDjModal() {
+  el.djKey.value = dj.apiKey;
+  el.djModel.value = dj.model;
+  el.djFreq.value = String(dj.frequency);
+  el.djEnabled.checked = dj.enabled;
+  el.djJingles.checked = dj.jingles;
+  el.djCache.checked = dj.cache;
+  el.djEngine.value = dj.engine;
+  el.djModal.classList.remove('hidden');
+  refreshDjVoices();
+  // affiche le quota ElevenLabs restant (tier gratuit : 10 000 caractères/mois)
+  el.djQuota.textContent = dj.apiKey ? 'Quota…' : '';
+  dj.quota().then(q => {
+    if (!q) { el.djQuota.textContent = dj.apiKey ? 'Quota indisponible (clé invalide ?)' : ''; return; }
+    const reset = q.nextReset ? ' · reset le ' + q.nextReset.toLocaleDateString('fr-FR') : '';
+    el.djQuota.textContent = q.limit
+      ? `Quota ElevenLabs : ${q.used.toLocaleString('fr-FR')} / ${q.limit.toLocaleString('fr-FR')} caractères (${q.tier || 'free'})${reset}`
+      : `Quota ElevenLabs : ${q.used.toLocaleString('fr-FR')} caractères utilisés${reset}`;
+    el.djQuota.classList.toggle('error', dj.quotaExhausted(q));
+  });
+}
+$('#btn-dj-home').onclick = openDjModal;
+$('#btn-dj-radio').onclick = openDjModal;
+$('#dj-close').onclick = () => el.djModal.classList.add('hidden');
+
+async function refreshDjVoices() {
+  if (dj.engine === 'browser') {
+    const voices = dj.listSystemVoices();
+    fillVoiceSelect(voices, dj.sysVoice, (id) => { dj.sysVoice = id; });
+    if (!voices.length && 'speechSynthesis' in window) {
+      // Chrome charge les voix de façon asynchrone
+      speechSynthesis.onvoiceschanged = () => refreshDjVoices();
+    }
+    setStatus(el.djStatus, voices.length ? `${voices.length} voix du système ✔` : 'Aucune voix chargée pour le moment…');
+    return;
+  }
+  if (!dj.apiKey) { setStatus(el.djStatus, 'Colle d\'abord ta clé ElevenLabs pour lister tes voix.'); return; }
+  setStatus(el.djStatus, 'Chargement des voix…');
+  try {
+    const voices = await dj.listVoices();
+    fillVoiceSelect(voices, dj.voiceId, (id) => { dj.voiceId = id; }, v => `${v.name}${v.language ? ' · ' + v.language : ''}${v.accent ? ' (' + v.accent + ')' : ''}`);
+    setStatus(el.djStatus, `${voices.length} voix trouvées ✔`);
+  } catch (e) { setStatus(el.djStatus, e.message, true); }
+}
+
+function fillVoiceSelect(voices, currentId, onPick, labelFn = (v) => v.name) {
+  el.djVoice.innerHTML = '';
+  for (const v of voices) {
+    const o = document.createElement('option');
+    o.value = v.id;
+    o.textContent = labelFn(v);
+    if (v.id === currentId) o.selected = true;
+    el.djVoice.appendChild(o);
+  }
+  if (!voices.some(v => v.id === currentId) && voices.length) onPick(voices[0].id);
+  dj.save();
+}
+
+$('#dj-save-key').onclick = () => {
+  dj.apiKey = el.djKey.value.trim();
+  dj.save();
+  setStatus(el.djStatus, 'Clé enregistrée ✔');
+  if (dj.apiKey) refreshDjVoices();
+};
+$('#dj-refresh-voices').onclick = refreshDjVoices;
+el.djEngine.onchange = () => { dj.engine = el.djEngine.value; dj.save(); refreshDjVoices(); };
+el.djVoice.onchange = () => {
+  if (dj.engine === 'browser') dj.sysVoice = el.djVoice.value;
+  else dj.voiceId = el.djVoice.value;
+  dj.save();
+};
+el.djModel.onchange = () => { dj.model = el.djModel.value.trim() || 'eleven_multilingual_v2'; dj.save(); };
+el.djFreq.onchange = () => { dj.frequency = +el.djFreq.value; dj.save(); };
+el.djEnabled.onchange = () => { dj.enabled = el.djEnabled.checked; dj.save(); toast(dj.enabled ? '🎙️ Animateur activé' : 'Animateur désactivé'); };
+el.djJingles.onchange = () => { dj.jingles = el.djJingles.checked; dj.save(); };
+el.djCache.onchange = () => { dj.cache = el.djCache.checked; dj.save(); toast(dj.cache ? '💾 Cache activé : les sons joués seront rejoués gratuitement' : 'Cache désactivé'); };
+$('#dj-test').onclick = async () => {
+  setStatus(el.djStatus, 'Voix…');
+  try {
+    await dj.speak('Bonjour ! Vous écoutez ta radio personnelle. Ici, zéro publicité — que de la musique !', (b) => player.playVoice(b));
+  } catch (e) { setStatus(el.djStatus, e.message, true); return; }
+  if (dj.engine === 'elevenlabs' && dj.apiKey && dj.jingles) {
+    setStatus(el.djStatus, 'Génération du jingle…');
+    const jb = await dj.jingle('Syntonie', 'variété');
+    if (jb) { setStatus(el.djStatus, 'Jingle… 🎶'); await player.playVoice(jb); }
+  }
+  setStatus(el.djStatus, 'OK ✔');
+};
+
+// ============================================================
+// COMPTE SYNTONIE (synchro multi-appareils via Firebase)
+// ============================================================
+function updateAccountBtn() {
+  el.btnAccount.textContent = account.user ? '👤 ' + (account.user.email || 'Compte') : '👤 Compte';
+}
+function updateAccSync() {
+  el.accSync.textContent = account.lastSync
+    ? '☁️ Dernière synchro : ' + new Date(account.lastSync).toLocaleString('fr-FR')
+    : '☁️ Synchro automatique active';
+}
+function openAccountModal() {
+  el.accModal.classList.remove('hidden');
+  const logged = !!account.user;
+  document.getElementById('account-form').classList.toggle('hidden', logged);
+  document.getElementById('account-user').classList.toggle('hidden', !logged);
+  if (logged) document.getElementById('acc-email-view').textContent = account.user.email || '';
+  el.accFirebaseNote.textContent = account.enabled
+    ? ''
+    : '⚠️ Mode local uniquement : remplis firebase-config.js (voir README « Compte ») pour activer les comptes et la synchro.';
+  updateAccSync();
+}
+el.btnAccount.onclick = openAccountModal;
+$('#acc-close').onclick = () => el.accModal.classList.add('hidden');
+window.addEventListener('rp-account', () => { updateAccountBtn(); updateAccSync(); renderMyRadios(); });
+$('#acc-login').onclick = async () => {
+  el.accStatus.classList.remove('error');
+  el.accStatus.textContent = 'Connexion…';
+  try {
+    await account.login($('#acc-email').value.trim(), $('#acc-pass').value);
+    el.accStatus.textContent = 'Connecté ✅ (synchro en cours…)';
+  } catch (e) { el.accStatus.textContent = e.message; el.accStatus.classList.add('error'); }
+};
+$('#acc-signup').onclick = async () => {
+  el.accStatus.classList.remove('error');
+  el.accStatus.textContent = 'Création du compte…';
+  try {
+    await account.signup($('#acc-email').value.trim(), $('#acc-pass').value);
+    el.accStatus.textContent = 'Compte créé ✅ tes réglages partent dans le cloud';
+  } catch (e) { el.accStatus.textContent = e.message; el.accStatus.classList.add('error'); }
+};
+$('#acc-logout').onclick = async () => { try { await account.logout(); } catch (e) { el.accStatus.textContent = e.message; } };
+
+// ============================================================
+// MES RADIOS (persistées) + RADIO DES TITRES LIKÉS
+// ============================================================
+function radioItem(name, meta, onclick) {
+  const li = document.createElement('li');
+  li.innerHTML = `<span class="radio-ico">📻</span><div class="radio-info"><div class="radio-name"></div><div class="radio-meta"></div></div><span class="radio-play">▶</span>`;
+  li.querySelector('.radio-name').textContent = name;
+  li.querySelector('.radio-meta').textContent = meta;
+  li.onclick = onclick;
+  return li;
+}
+
+function renderMyRadios() {
+  const section = document.getElementById('my-radios');
+  const list = document.getElementById('radios-list');
+  if (!section || !list) return;
+  list.innerHTML = '';
+  const likedTracks = getLikedTracks();
+  if (likedTracks.length >= 3) {
+    list.appendChild(radioItem(
+      stationNameFor('Titres likés', 'liked'),
+      `❤️ ${likedTracks.length} morceaux aimés · profil analysé en profondeur`,
+      () => startRadio(deezer, likedTracks, 'Titres likés', { name: stationNameFor('Titres likés', 'liked'), kind: 'liked', ephemeral: true })));
+  }
+  for (const r of getRadios()) {
+    list.appendChild(radioItem(
+      r.name,
+      `${r.platform} · ${r.seeds?.length || 0} morceaux · 🎙️ ${r.animator || '—'}`,
+      () => startRadio(platformFor(r.platform), r.seeds, r.label, { name: r.name, animator: r.animator, voice: r.voice })));
+  }
+  section.classList.toggle('hidden', list.children.length === 0);
+}
+
+// ============================================================
+// LANCEMENT DE LA RADIO
+// ============================================================
+async function startRadio(platformObj, tracks, label, opts = {}) {
+  if (!tracks.length) { toast('Aucun morceau trouvé 😕'); return; }
+  platform = platformObj;
+  playlistLabel = label;
+  currentRadioName = opts.name || stationNameFor(label, opts.kind);
+  currentAnimator = opts.animator || PERSONAS[Math.floor(Math.random() * PERSONAS.length)].name;
+  currentVoice = opts.voice || { engine: dj.engine, voiceId: dj.voiceId, sysVoice: dj.sysVoice };
+  if (!opts.ephemeral) saveRadio(platformObj, tracks, label, currentRadioName, currentAnimator);
+  // reprise d'antenne si cette radio a déjà été écoutée
+  const existing = getRadios().find(r => r.platform === platformObj.id && r.label === label);
+  resumePositionMs = existing?.state?.positionMs || 0;
+  playToken++;
+  djCounter = 0;
+  isFirstTrack = true;
+  showScreen('radio');
+
+  // lecteur Spotify Premium si dispo (sinon extraits 30 s en fallback)
+  if (platformObj.id === 'spotify') {
+    player.setupSpotify(async () => {
+      if (!spotify.hasToken()) await spotify._refresh();
+      return spotify._token().access;
+    }, spotify)
+      .then(() => toast('Lecteur Spotify Premium actif 🎧 lecture intégrale'))
+      .catch((e) => console.warn('SDK Spotify non dispo, extraits 30 s :', e.message));
+  }
+
+  radio = createRadio({
+    platform: platformObj, seedTracks: tracks, onEvent: handleRadioEvent,
+    name: currentRadioName, animator: currentAnimator,
+    initial: existing?.state ? { current: existing.state.current, queue: existing.state.queue } : null,
+  });
+  el.stationTitle.textContent = currentRadioName;
+  const p = dj.persona(currentAnimator);
+  el.stationSub.textContent = `animée par ${currentAnimator}${p ? ' (' + p.style + ')' : ''} 🎙️ · depuis « ${label} » · ${tracks.length} morceaux analysés`;
+  renderStations();
+  renderProfile();
+  toast('📻 Ta radio est prête !');
+  // pré-check quota : si le tier gratuit est épuisé, on passe en voix navigateur gratuite
+  if (dj.engine === 'elevenlabs' && dj.apiKey && dj.enabled) {
+    dj.quota().then(q => {
+      if (dj.quotaExhausted(q)) { dj._quotaOut = true; toast('🔋 Quota ElevenLabs atteint → voix du navigateur (gratuit) pour cette session'); }
+    }).catch(() => {});
+  }
+  await radio.start();
+}
+
+function handleRadioEvent(ev) {
+  if (ev.type === 'current') {
+    renderNowPlaying(ev.track, ev.reasons);
+    if (radio && el.nowCluster) el.nowCluster.textContent = '🎧 ' + radio.clusterOf(ev.track);
+    scheduleSaveState();
+    void playCurrent(ev.track, ev.reasons);
+  } else if (ev.type === 'queue') {
+    renderQueue(ev.queue);
+  } else if (ev.type === 'profile') {
+    renderProfile();
+  }
+}
+
+function renderNowPlaying(t, reasons) {
+  el.art.src = t.albumArt || PLACEHOLDER_ART;
+  el.npTitle.textContent = t.title;
+  el.npArtist.textContent = t.artist + (t.album ? ' · ' + t.album : '');
+  el.npWhy.textContent = reasons?.length ? 'Pourquoi ce morceau : ' + reasons.slice(0, 3).join(' · ') : '';
+  el.btnLike.classList.toggle('active', liked.has(t.id));
+  setRing(0);
+  document.title = '📻 ' + t.title + ' — ' + t.artist;
+}
+
+// segment d'antenne avant un morceau : jingle 🎶, parole 🎙️, ou les deux
+function chooseSegment(first) {
+  if (!dj.jingles) return 'voice';
+  if (first) return 'both';          // au démarrage : jingle + intro
+  if (djCounter % 5 === 0) return 'jingle';
+  if (djCounter % 7 === 0) return 'both';
+  return 'voice';
+}
+
+// lecture d'un morceau, précédée éventuellement de l'antenne (jingle + voix)
+async function playCurrent(track, reasons) {
+  const my = ++playToken;
+  const first = isFirstTrack;
+  isFirstTrack = false;
+  djCounter++;
+
+  const wantVoice = dj.enabled && (dj.engine === 'browser' || !!dj.apiKey) && (first || djCounter % dj.frequency === 0);
+  if (wantVoice) {
+    el.djLive.textContent = '🎙️';
+    el.djLive.classList.remove('hidden');
+    try {
+      const ctx = {
+        station: currentRadioName, radioName: currentRadioName, animator: currentAnimator,
+        playlist: playlistLabel, tracksCount: radio?.profile.count || 0,
+        artist: track.artist, title: track.title, reasons: reasons || [],
+      };
+      let seg = chooseSegment(first);
+      // 1) jingle IA (ElevenLabs Sound Generation), mis en cache
+      if (seg === 'jingle' || seg === 'both') {
+        const jb = await dj.jingle(currentRadioName, radio?.profile.topGenre);
+        if (jb) {
+          if (my !== playToken) return;
+          el.djLive.textContent = '🎶';
+          await player.playVoice(jb);
+          if (my !== playToken) return;
+        } else if (seg === 'jingle') {
+          seg = 'voice'; // pas de jingle dispo -> repli sur une réplique
+        }
+      }
+      // 2) parole de l'animateur (intro / transition de cluster / liner / annonce)
+      if (seg === 'voice' || seg === 'both') {
+        const prevCluster = radio?.previous ? radio.clusterOf(radio.previous) : null;
+        const curCluster = radio ? radio.clusterOf(track) : null;
+        let text;
+        if (first) text = dj.introLine(ctx);
+        else if (prevCluster && curCluster && prevCluster !== curCluster && Math.random() < 0.5)
+          text = dj.transitionLine({ ...ctx, cluster: curCluster });
+        else text = Math.random() < 0.22 ? dj.imagingLine(ctx) : dj.nextLine(ctx);
+        if (my !== playToken) return;
+        el.djLive.textContent = '🎙️';
+        await dj.speak(text, (b) => player.playVoice(b), currentVoice);
+        if (my !== playToken) return;
+      }
+    } catch (e) {
+      console.warn('DJ:', e.message);
+    } finally {
+      if (my === playToken) { el.djLive.classList.add('hidden'); el.djLive.textContent = '🎙️'; }
+    }
+  }
+  if (my !== playToken) return;
+  player.playTrack(track, platform?.id === 'spotify').then(() => {
+    if (my !== playToken) return;
+    // continuité d'antenne : on reprend à la position sauvegardée…
+    if (resumePositionMs > 1000 && (!track.durationMs || resumePositionMs < track.durationMs - 5000)) {
+      player.seek(resumePositionMs);
+      setTimeout(() => { if (my === playToken) player.seek(resumePositionMs); }, 900); // retry (SDK Spotify)
+      resumePositionMs = 0;
+    } else if (first && track.durationMs > 20000) {
+      // comme une vraie radio : on accroche le morceau en cours, n'importe où dedans
+      const pos = Math.floor(track.durationMs * (0.25 + Math.random() * 0.5));
+      player.seek(pos);
+      setTimeout(() => { if (my === playToken) player.seek(pos); }, 900);
+      resumePositionMs = 0;
+    }
+  }).catch((e) => {
+    console.warn(e);
+    toast('Lecture impossible pour ce morceau, suivant…');
+    radio?.next();
+  });
+}
+
+// ============================================================
+// RENDU RADIO
+// ============================================================
+function renderStations() {
+  el.stationChips.innerHTML = '';
+  for (const [key, st] of Object.entries(STATIONS)) {
+    const c = document.createElement('button');
+    c.className = 'chip' + (radio?.stationKey === key ? ' on' : '');
+    c.textContent = st.label;
+    c.onclick = () => { radio?.setStation(key); renderStations(); };
+    el.stationChips.appendChild(c);
+  }
+}
+
+function renderQueue(queue) {
+  el.queueList.innerHTML = '';
+  for (const t of queue.slice(0, 8)) {
+    const li = document.createElement('li');
+    li.innerHTML = `<img src="${t.albumArt || PLACEHOLDER_ART}" onerror="this.src='${PLACEHOLDER_ART}'" alt="">
+      <div><div class="q-title"></div><div class="q-artist"></div></div>`;
+    li.querySelector('.q-title').textContent = t.title;
+    li.querySelector('.q-artist').textContent = t.artist;
+    el.queueList.appendChild(li);
+  }
+}
+
+function renderProfile() {
+  if (!radio) return;
+  const p = radio.profile;
+  el.profileGenres.innerHTML = '';
+  // clusters détectés dans toute la playlist (ex. rap ×12, pop ×8…)
+  for (const c of (p.clusters || []).slice(0, 8)) {
+    const chip = document.createElement('span');
+    chip.className = 'chip static';
+    chip.textContent = `${c.key} ×${c.count}`;
+    el.profileGenres.appendChild(chip);
+  }
+  for (const g of p.seedGenres.slice(0, 12)) {
+    const c = document.createElement('span');
+    c.className = 'chip static';
+    c.textContent = g;
+    el.profileGenres.appendChild(c);
+  }
+  const topArtists = p.seedArtists.slice(0, 5).map(a => a.name.split(',')[0]).join(', ');
+  const feats = p.featMean?.energy != null
+    ? `<br>énergie moyenne <b>${p.featMean.energy.toFixed(2)}</b> · tempo <b>${Math.round(p.featMean.tempo)} BPM</b> · valence <b>${p.featMean.valence.toFixed(2)}</b>`
+    : '';
+  el.profileStats.innerHTML =
+    `<b>${p.count}</b> morceaux analysés<br>` +
+    `artistes principaux : <b>${topArtists || '—'}</b><br>` +
+    (p.popMean != null ? `popularité moyenne <b>${Math.round(p.popMean)}/100</b><br>` : '') +
+    (p.yearMean ? `année moyenne <b>${Math.round(p.yearMean)}</b>` : '') + feats;
+}
+
+// ---------- contrôles ----------
+el.btnPlay.onclick = async () => { try { await player.toggle(); } catch (e) { toast(e.message); } };
+el.btnSkip.onclick = () => { player.stopVoice(); dj.stop(); playToken++; radio?.skip(); };
+el.btnLike.onclick = () => {
+  if (!radio?.current) return;
+  const t = radio.current;
+  if (liked.has(t.id)) {
+    liked.delete(t.id);
+    store.set('rp.likedTracks', getLikedTracks().filter(x => x.id !== t.id));
+  } else {
+    liked.add(t.id);
+    const lt = getLikedTracks().filter(x => x.id !== t.id);
+    lt.unshift(t);
+    store.set('rp.likedTracks', lt.slice(0, 300));
+  }
+  el.btnLike.classList.toggle('active', liked.has(t.id));
+  radio.like();
+  account.touch();
+  toast(liked.has(t.id) ? '👍 Aimé ! La radio s\'adapte + alimente la radio Cœur ❤️.' : '👍 retiré');
+  if (el.home.classList.contains('active')) renderMyRadios();
+};
+el.btnDislike.onclick = () => { radio?.dislike(); toast('👎 Noté — la radio évitera ce style'); };
+el.volume.oninput = () => { player.setVolume(+el.volume.value); player.voice.volume = +el.volume.value / 100; };
+el.seek.oninput = () => {
+  const d = player.durationMs;
+  if (d) player.seek((el.seek.value / 1000) * d);
+};
+$('#btn-back').onclick = () => { saveStateNow(); player.stopVoice(); dj.stop(); playToken++; showScreen('home'); renderMyRadios(); };
+el.profilePanel && ($('#btn-profile-toggle').onclick = () => el.profilePanel.classList.toggle('hidden'));
+
+player.on('ended', () => radio?.next());
+let lastStateSave = 0;
+player.on('tick', () => {
+  const d = player.durationMs, p = player.positionMs;
+  el.timeCur.textContent = fmtTime(p);
+  el.timeDur.textContent = fmtTime(d);
+  if (d && document.activeElement !== el.seek) el.seek.value = Math.round((p / d) * 1000);
+  if (d) setRing(p / d);
+  if (Date.now() - lastStateSave > 5000) { lastStateSave = Date.now(); scheduleSaveState(); } // position toutes les 5 s
+});
+player.on('play', () => { el.btnPlay.textContent = '⏸'; el.artWrap.classList.add('playing'); });
+player.on('pause', () => { el.btnPlay.textContent = '▶'; el.artWrap.classList.remove('playing'); });
+
+// ---------- PWA : service worker + installation ----------
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstall = e;
+  const b = document.getElementById('btn-install');
+  if (b) b.classList.remove('hidden');
+});
+window.addEventListener('appinstalled', () => {
+  const b = document.getElementById('btn-install');
+  if (b) b.classList.add('hidden');
+  toast('📲 Radio Perso installée !');
+});
+document.getElementById('btn-install')?.addEventListener('click', async () => {
+  if (!deferredInstall) return;
+  deferredInstall.prompt();
+  await deferredInstall.userChoice;
+  deferredInstall = null;
+  document.getElementById('btn-install').classList.add('hidden');
+});
+
+// ---------- raccourcis clavier (écran radio) ----------
+document.addEventListener('keydown', (e) => {
+  const tag = e.target?.tagName;
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  if (!el.radio.classList.contains('active')) return;
+  if (e.code === 'Space') { e.preventDefault(); el.btnPlay.onclick(); }
+  else if (e.key === 'ArrowRight') { el.btnSkip.onclick(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); el.btnLike.onclick(); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); el.btnDislike.onclick(); }
+});
+
+// ---------- visualiseur ----------
+const cv = el.viz.getContext('2d');
+(function drawViz() {
+  requestAnimationFrame(drawViz);
+  const W = el.viz.width, H = el.viz.height, bars = 48, bw = W / bars;
+  cv.clearRect(0, 0, W, H);
+  const data = player.getAnalyserData();
+  const t = Date.now() / 250;
+  for (let i = 0; i < bars; i++) {
+    let v;
+    if (data && player.playing && data.some(x => x > 0)) v = data[Math.floor((i / bars) * data.length)] / 255;
+    else v = player.playing ? 0.12 + 0.1 * (0.5 + 0.5 * Math.sin(t + i * 0.7)) : 0.04;
+    const h = Math.max(2, v * H * 0.92);
+    cv.fillStyle = `hsl(${150 - i * 1.6}, 85%, ${45 + v * 25}%)`;
+    cv.fillRect(i * bw + 1, H - h, bw - 2, h);
+  }
+})();

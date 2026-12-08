@@ -1,0 +1,177 @@
+# 📻 Syntonie — ta playlist devient une radio
+
+Transforme **n'importe quelle playlist** (Spotify Premium, Deezer, Apple Music, ou un fichier exporté) en une **radio infinie rien que pour toi**.
+
+L'app analyse ta playlist (genres, artistes, années, énergie, tempo…), construit ton **profil musical**, puis génère un flux continu de morceaux similaires. Tes **👍 / 👎 / ⏭** affinent la radio en direct, et des **stations** (Énergie, Chill, Focus, Découverte…) biaisent le choix des morceaux.
+
+## 📻 Mes radios (une radio par playlist)
+
+Chaque playlist que tu écoutes devient **sa propre radio**, nommée d'après la playlist (ex. « Rap FR » → **Radio Rap FR**) et animée par un **DJ attitré** (Léa, Max, Nina…). Toutes tes radios sont sauvegardées dans ton navigateur et réapparaissent dans la section **📻 Mes radios** à l'accueil : un clic et la radio reprend instantanément (profil recalculé à partir des morceaux enregistrés).
+
+**Radio ❤️ Titres likés** : dès que tu as aimé au moins 3 morceaux (👍), une radio dédiée apparaît. Elle est analysée **en profondeur** à partir de tes seuls titres likés : profil musical recomputed, genres/énergie/années de tes likes, et le DJ l'annonce comme une radio à part entière.
+
+## ▶️ Lancer l'app
+
+```bash
+cd radio-perso
+python3 -m http.server 8000
+```
+
+Ouvre **http://localhost:8000/** dans ton navigateur.
+
+> Un serveur local est nécessaire (OAuth Spotify + modules ES). N'importe quel serveur statique fait l'affaire (`npx serve`, etc.). Pour la mettre en ligne : GitHub Pages, Netlify, Vercel… (gratuit, en déposant le dossier).
+
+## 👤 Compte Syntonie (synchro multi-appareils)
+
+Bouton **👤 Compte** en haut : crée un compte (e-mail + mot de passe) et tout se synchronise dans le cloud, pour changer d'appareil sans rien refaire :
+**tokens Spotify Premium, Client ID, clé ElevenLabs, voix, radios + état d'antenne, titres likés, historique, 👍/👎, réglages DJ**.
+
+Mise en place (gratuite, ~10 min) :
+1. Crée un projet sur [console.firebase.google.com](https://console.firebase.google.com) (tier gratuit Spark suffisant).
+2. **Authentication** → Sign-in method → activer **E-mail/Mot de passe**.
+3. **Firestore Database** → Create database (mode test ou production) → onglet **Règles**, colle :
+   ```
+   rules_version = '2';
+   service cloud.firestore {
+     match /databases/{database}/documents {
+       match /users/{userId} { allow read, write: if request.auth != null && request.auth.uid == userId; }
+     }
+   }
+   ```
+   (chaque utilisateur ne voit que SON document — qui contient ses tokens Spotify et sa clé ElevenLabs : ne partage jamais ton compte)
+4. Paramètres du projet → « Vos applications » → ajoute une app **Web** → copie la `firebaseConfig`.
+5. Copie `firebase-config.example.js` en `firebase-config.js` et colle la config (laisse `YOUR_API_KEY` = mode local sans compte).
+
+Fonctionnement : l'app reste **local-first** (localStorage), chaque changement pousse vers Firestore (debounced 2 s) quand tu es connecté ; à la connexion sur un nouvel appareil, l'état cloud est rechargé puis l'app se rafraîchit. Sans Firebase configuré, tout marche en local comme avant.
+
+## 🚀 Déployer en ligne gratuitement — Cloudflare Pages (HTTPS auto)
+
+Le site est 100 % statique (`index.html` + modules + `_headers` + `_redirects` + icônes) :
+
+1. Compte sur [dash.cloudflare.com](https://dash.cloudflare.com) → **Pages** → « Create a project » → « Upload assets » (ou branche un repo Git) → sélectionne le dossier `radio-perso/` entier.
+2. **Avant d'uploader** : remplis `firebase-config.js` avec ta config Firebase (sinon l'app reste en mode local sans compte).
+3. Déploiement terminé → URL `https://<projet>.pages.dev` **en HTTPS automatique** (PWA installable ✅, service worker ✅, ElevenLabs/Spotify/iTunes/Deezer appellent l'API depuis le navigateur ✅).
+4. Dashboard Spotify de ton app → Settings → **Redirect URI** = `https://<projet>.pages.dev/` (HTTPS obligatoire hors localhost).
+5. Domaine perso plus tard : achat ~2–10 €/an (Cloudflare Registrar, Porkbun) → Pages → Custom domains → Cloudflare gère le certificat HTTPS. Évite freehosting.com (pas de HTTPS fiable) et les sous-domaines gratuits non garantis SSL.
+6. Règles Firebase Firestore + **règles Storage** (pour le cache cloud des voix) :
+   ```
+   rules_version = '2';
+   service firebase.storage {
+     match /b/{bucket}/o {
+       match /users/{userId}/{allPaths=**} { allow read, write: if request.auth != null && request.auth.uid == userId; }
+     }
+   }
+   ```
+
+**Voix ElevenLabs mises en cache dans le cloud** : chaque voix/jingle généré est stocké dans Firebase Storage (`users/{uid}/audio/…`) quand tu es connecté à ton compte. Sur un autre appareil, la même annonce est **téléchargée depuis le cloud au lieu d'être regénérée** → le forfait gratuit de 10 000 caractères/mois n'est presque jamais touché. Cache local LRU (~3 Mo) en complément.
+
+## 📱 Site web (PWA) ou APK ?
+
+L'app est un **site web installable (PWA)** : manifest + service worker + icônes sont fournis. Sur téléphone, le bouton **📲 Installer l'app** (ou « Ajouter à l'écran d'accueil » sur iOS) crée une vraie icône qui s'ouvre en plein écran, comme une app native. Le service worker met le site en cache (l'interface fonctionne hors-ligne ; les API musicales passent par le réseau).
+
+| | Site web / PWA ✅ (fait) | APK Android | Les deux |
+|---|---|---|---|
+| Coût | gratuit | 25 $ (compte Play Console) + APK signé | idem |
+| Délai | immédiat | Android Studio/SDK + build + review Play Store | — |
+| iOS | ✅ installable (Safari) | ❌ (iOS = App Store, 99 $/an, Mac/Xcode) | PWA couvre iOS |
+| Lecture Spotify Premium | ✅ navigateur réel (SDK OK) | ⚠️ WebView = SDK peu fiable | PWA recommandé pour Spotify |
+| Extraits Deezer/iTunes | ✅ | ✅ | ✅ |
+| Maintenance | 1 base de code | la même base + wrapper Capacitor | 1 base de code |
+
+**Recommandation** : reste sur le **site web/PWA** (déjà en place) — il couvre Android, iOS et desktop avec une seule base de code. Si tu veux vraiment un **APK distribué sur le Play Store**, la route propre est **Capacitor** (`npm i @capacitor/cli`, `npx cap add android`) qui emballe ce même site ; dans ce cas, privilégie la lecture Deezer/extraits 30 s dans l'APK, car le SDK Spotify Premium ne fonctionne pas de façon fiable dans une WebView.
+
+## 🔌 Les 4 façons de se connecter
+
+| Plateforme | Comment | Lecture |
+|---|---|---|
+| **Spotify** | Bouton « Se connecter » + Client ID (gratuit, 2 min) | **Intégrale** si compte Premium (Web Playback SDK), sinon extraits 30 s |
+| **Deezer** | Colle un lien de playlist publique ou cherche par nom | Extraits 30 s, **zéro configuration** |
+| **Apple Music** | Colle une liste de morceaux (`Artiste — Titre` par ligne) ou importe un fichier | Extraits 30 s via iTunes |
+| **Fichier** | CSV / TXT / JSON (export SongShift, Soundiiz, Exportify…) | Extraits 30 s |
+| **Démo** | Un clic, aucun compte | Extraits 30 s |
+
+## 🛠 Configurer Spotify (pour la lecture intégrale Premium)
+
+1. Va sur <https://developer.spotify.com/dashboard> → **Create app** (gratuit, compte Spotify requis).
+2. Dans **Settings** de l'app, ajoute la **Redirect URI** exacte affichée dans la modale de Syntonie, ex. :
+   ```
+   http://localhost:8000/
+   ```
+3. Copie le **Client ID** → colle-le dans la modale de Syntonie (« Configurer mon Client ID »).
+4. « Se connecter » → autorise l'app sur Spotify → retour automatique dans Syntonie.
+5. Choisis une de tes playlists → la radio démarre.
+
+Scopes utilisés : `streaming`, lecture/modification de la lecture, playlists privées, bibliothèque.
+
+> ⚠️ Le bouton lecture du navigateur doit rester sur l'onglet Syntonie pour le lecteur Spotify. Si le SDK n'est pas dispo (compte non Premium), l'app bascule automatiquement sur les extraits 30 s.
+
+## 🍎 Apple Music (option avancée)
+
+Pour lire **directement** une playlist Apple Music (liens `music.apple.com/...`), il faut un **Developer Token MusicKit** (compte Apple Developer payant) : colle-le dans la console du navigateur :
+
+```js
+localStorage.setItem('rp.apple.devToken', 'eyJhbGciOi…')
+```
+
+Sans token, colle simplement la **liste des morceaux** (une ligne `Artiste — Titre` par morceau, export SongShift par ex.) ou importe un fichier CSV.
+
+## 🎙️ Antenne façon vraie radio (sans les pubs)
+
+Chaque radio a son **animateur personnage** (Léa la solaire, Max le cash, Nina la posée, Jules le drôle…) avec **sa propre voix** (chaque radio mémorise la voix choisie au moment de sa création).
+
+Entre les morceaux, l'antenne enchaîne comme une vraie station :
+- **Jingles 🎶** générés par IA (ElevenLabs *Sound Generation*, prompt adapté au genre de la radio), **mis en cache** dans le navigateur — au démarrage de la radio : jingle + intro ; puis toutes les ~5 pistes un jingle seul
+- **Liners d'antenne 🎙️** : « Il est 14h32 », « Vous écoutez Radio… », « Ici, zéro publicité — que ta musique », « Restez branchés… »
+- **Annonces de morceaux** avec le « pourquoi » du choix
+
+Deux moteurs de voix : **ElevenLabs** (clé API, TTS + jingles) ou **voix du navigateur** (gratuit, sans clé, sans jingle). Réglages dans la modale 🎙️ : moteur, voix, fréquence, cases « Jingles IA » et « 💾 Cache », bouton **🔊 Tester** (voix + jingle).
+
+**Gestion du quota (tier gratuit = 10 000 caractères/mois)** :
+- La modale affiche ton **quota restant** (`/v1/user/subscription`), avec la date de reset
+- On ne génère **que ce qui va être joué** (jamais de génération à l'avance)
+- Tout son joué (voix ou jingle) est **mis en cache localement** (LRU ~3 Mo) : rejouer une annonce ou rouvrir une radio ne consomme **plus aucun caractère**
+- Si le quota est épuisé (erreur 429/quota) ou à 0 au démarrage d'une radio, l'app **bascule automatiquement sur la voix du navigateur (gratuite)** pour la session, sans interrompre la radio
+- Case « 💾 Cache » désactivable si tu préfères ne rien stocker
+
+## 🎙️ DJ vocal (deux moteurs au choix)
+
+Ta radio a maintenant une **voix** : entre les morceaux, un DJ annonce ce qui passe à venir (« On enchaîne avec… ») et explique pourquoi ce morceau a été choisi.
+
+**Moteur 1 — Voix du navigateur (gratuit, sans clé, test immédiat)** : voix françaises du système via `speechSynthesis`. Parfait pour essayer tout de suite.
+
+**Moteur 2 — ElevenLabs (qualité studio)** :
+1. Crée une **clé API** sur [elevenlabs.io](https://elevenlabs.io/app/settings/api-keys) (offre gratuite : 10 000 caractères/mois).
+2. Dans l'app : **🎙️ Configurer le DJ vocal** → moteur « ElevenLabs » → colle la clé → « Lister mes voix » → choisis une voix (les voix `fr` apparaissent en premier).
+
+Dans les deux cas : active « DJ vocal entre les morceaux », choisis la fréquence (chaque morceau / 1 sur 2 / 1 sur 3), et teste avec **🔊 Tester la voix**. Le voyant 🎙️ s'allume pendant que le DJ parle.
+
+> 🔒 **Sécurité** : ne partage jamais ta clé API (ni avec moi, ni dans un chat) — elle donne accès à ton compte. L'app la stocke uniquement dans le `localStorage` de ton navigateur et ne l'envoie qu'à `api.elevenlabs.io`. En cas de doute, révoque la clé sur elevenlabs.io.
+
+Modèle ElevenLabs par défaut : `eleven_multilingual_v2` (très bon en français). Sans aucun moteur configuré, la radio fonctionne normalement, sans voix.
+
+## 🧠 Comment marche la radio ?
+
+**Analyse complète + clusters** : toute la playlist est analysée et découpée en **clusters par genre** (visibles dans « Mon profil » : `rap ×12`, `pop ×8`…). La file est ordonnée pour que les morceaux **s'enchaînent avec du sens** : recouvrement de genres avec le morceau précédent, énergie/tempo proches (Spotify), même cluster favorisé, et **jamais deux fois le même artiste à la suite**. Quand la radio change de cluster, l'animateur l'annonce (« On passe à autre chose — place au disco 🪩 »).
+
+**Continuité d'antenne** : chaque radio sauvegarde en continu sa file, le morceau en cours et la position de lecture. Si tu quittes et reviens plus tard (même radio rouverte depuis « Mes radios »), tu **reprend exactement où tu t'étais arrêté** — et l'historique global fait que tu ne réentends jamais les mêmes morceaux. À froid, la radio t'« accroche » **au milieu du premier morceau** (position aléatoire), comme quand on allume une vraie radio en cours de titre.
+
+1. **Profil** — à partir de ta playlist : poids des genres, artistes favoris, popularité moyenne, année moyenne, et (Spotify) énergie / danceability / valence / tempo moyens.
+2. **Candidats** — la plateforme propose des morceaux : top tracks des artistes de ta playlist + artistes similaires, radios de genres proches, recherche par genre.
+3. **Score** — chaque candidat est noté : proximité de genre, popularité, année, distance aux audio-features, **plus tes 👍/👎** (persistés dans `localStorage`). Les morceaux déjà joués sont exclus.
+4. **File infinie** — les 6 meilleurs candidats sont mis en file ; à chaque morceau terminé, le suivant est choisi et la file est re-remplie.
+5. **« Pourquoi ce morceau »** — l'app explique chaque choix (genre dominant, énergie proche, artiste déjà aimé…).
+
+## 📁 Fichiers
+
+```
+radio-perso/
+├── index.html      # écrans : connexion, playlists, radio
+├── styles.css      # thème sombre "radio"
+├── app.js          # câblage UI + contrôles + visualiseur + DJ
+├── platforms.js    # Spotify (OAuth PKCE + API), Deezer, Apple/iTunes, import, démo
+├── radio.js        # moteur : profil, scoring, file d'attente, stations, feedback
+├── dj.js           # DJ vocal ElevenLabs (TTS, voix au choix, répliques FR)
+└── player.js       # lecture musique + voix DJ (Spotify SDK ou extraits 30 s)
+```
+
+Aucune dépendance, aucun build : HTML + ES modules purs.

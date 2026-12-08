@@ -1,0 +1,659 @@
+// ============================================================
+// platforms.js — connexion & données : Spotify, Deezer, Apple Music,
+// import de fichier, mode démo. Tout est normalisé vers un "track" :
+// { id, platform, title, artist, artistId, album, albumArt, durationMs,
+//   uri, previewUrl, externalUrl, genres[], popularity, year, features }
+// ============================================================
+
+// ---------- petits utilitaires ----------
+const rand = (n, chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~') =>
+  Array.from(crypto.getRandomValues(new Uint8Array(n)), b => chars[b % chars.length]).join('');
+
+const b64url = (buf) =>
+  btoa(String.fromCharCode(...new Uint8Array(buf)))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+export const fmtTime = (ms) => {
+  if (!ms || !isFinite(ms)) return '0:00';
+  const s = Math.floor(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+// ============================================================
+// SPOTIFY (OAuth PKCE + Web Playback SDK pour Premium)
+// ============================================================
+const SPOTIFY_SCOPES = [
+  'streaming', 'user-read-email', 'user-read-private',
+  'user-read-playback-state', 'user-modify-playback-state',
+  'user-read-currently-playing', 'playlist-read-private',
+  'playlist-read-collaborative', 'user-library-read',
+].join(' ');
+
+const redirectUri = () => {
+  let p = location.pathname;
+  if (p.endsWith('index.html')) p = p.slice(0, -'index.html'.length);
+  if (!p.endsWith('/')) p += '/';
+  return location.origin + p;
+};
+
+export const spotify = {
+  id: 'spotify',
+  label: 'Spotify',
+  clientId: localStorage.getItem('rp.spotify.clientId') || '',
+  market: 'FR',
+
+  hasToken() {
+    const t = this._token();
+    return !!(t && t.access && t.exp > Date.now());
+  },
+  _token() {
+    try {
+      // persistant (localStorage) pour survivre à la fermeture + synchro compte ; migration depuis sessionStorage
+      let raw = localStorage.getItem('rp.spotify.token');
+      if (!raw) {
+        raw = sessionStorage.getItem('rp.spotify.token');
+        if (raw) localStorage.setItem('rp.spotify.token', raw);
+      }
+      return JSON.parse(raw || 'null');
+    } catch { return null; }
+  },
+  _saveToken(d) {
+    localStorage.setItem('rp.spotify.token', JSON.stringify({
+      access: d.access_token,
+      refresh: d.refresh_token || (this._token() || {}).refresh,
+      exp: Date.now() + (d.expires_in - 60) * 1000,
+    }));
+    window.dispatchEvent(new CustomEvent('rp-change')); // synchro compte
+  },
+
+  redirectUri,
+
+  async startAuth() {
+    if (!this.clientId) throw new Error('Client ID Spotify manquant — configure-le d\'abord.');
+    const verifier = rand(64);
+    const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+    const state = rand(16);
+    sessionStorage.setItem('rp.pkce', JSON.stringify({ verifier, state, redirect: redirectUri() }));
+    const p = new URLSearchParams({
+      response_type: 'code', client_id: this.clientId, scope: SPOTIFY_SCOPES,
+      redirect_uri: redirectUri(), state, code_challenge: challenge,
+      code_challenge_method: 'S256', show_dialog: 'true',
+    });
+    location.href = 'https://accounts.spotify.com/authorize?' + p.toString();
+  },
+
+  // À appeler au chargement de la page : finalise le retour OAuth.
+  async handleCallback() {
+    const q = new URLSearchParams(location.search);
+    const code = q.get('code'), state = q.get('state');
+    const saved = JSON.parse(sessionStorage.getItem('rp.pkce') || 'null');
+    if (!code || !saved || saved.state !== state) return false;
+    const res = await fetch('https://accounts.spotify.com/api/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: this.clientId, grant_type: 'authorization_code',
+        code, redirect_uri: saved.redirect, code_verifier: saved.verifier,
+      }),
+    });
+    if (!res.ok) throw new Error('Échange du code Spotify impossible (' + res.status + ')');
+    this._saveToken(await res.json());
+    sessionStorage.removeItem('rp.pkce');
+    history.replaceState(null, '', location.pathname);
+    return true;
+  },
+
+  async _refresh() {
+    const t = this._token();
+    if (!t || !t.refresh) throw new Error('Session Spotify expirée, reconnecte-toi.');
+    const res = await fetch('https://accounts.spotify.com/api/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: this.clientId, grant_type: 'refresh_token', refresh_token: t.refresh,
+      }),
+    });
+    if (!res.ok) throw new Error('Refresh Spotify impossible, reconnecte-toi.');
+    this._saveToken(await res.json());
+  },
+
+  async api(path, opts = {}) {
+    let t = this._token();
+    if (!t) throw new Error('Non connecté à Spotify.');
+    if (t.exp < Date.now()) { await this._refresh(); t = this._token(); }
+    const url = path.startsWith('http') ? path : 'https://api.spotify.com/v1' + path;
+    const doFetch = () => fetch(url, {
+      ...opts,
+      headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + t.access },
+    });
+    let res = await doFetch();
+    if (res.status === 401) { await this._refresh(); t = this._token(); res = await doFetch(); }
+    if (res.status === 204) return null;
+    if (!res.ok) { const e = new Error('Spotify API ' + res.status); e.status = res.status; throw e; }
+    return res.json();
+  },
+
+  async me() {
+    const m = await this.api('/me');
+    this.market = m.country || 'FR';
+    return m;
+  },
+
+  async myPlaylists() {
+    const out = [];
+    let url = '/me/playlists?limit=50';
+    while (url) {
+      const r = await this.api(url);
+      for (const p of r.items || []) {
+        if (!p) continue;
+        out.push({
+          id: p.id, name: p.name, count: p.tracks.total,
+          cover: p.images?.[0]?.url || p.images?.[1]?.url || '',
+          owner: p.owner?.display_name || '',
+        });
+      }
+      url = r.next || null;
+    }
+    return out;
+  },
+
+  async searchPlaylists(q) {
+    const r = await this.api('/search?q=' + encodeURIComponent(q) + '&type=playlist&limit=20');
+    return (r.playlists?.items || []).filter(Boolean).map(p => ({
+      id: p.id, name: p.name, count: p.tracks.total,
+      cover: p.images?.[0]?.url || '', owner: p.owner?.display_name || '',
+    }));
+  },
+
+  async playlistTracks(id) {
+    const out = [];
+    let url = `/playlists/${id}/tracks?limit=100&fields=items(track(id,name,uri,preview_url,duration_ms,popularity,artists(id,name),album(name,images,release_date))),next`;
+    while (url) {
+      const r = await this.api(url);
+      for (const it of r.items || []) {
+        const t = it.track;
+        if (!t || !t.id) continue;
+        out.push(this._normalize(t));
+      }
+      url = r.next || null;
+    }
+    // enrichissements : genres des artistes + audio features (peuvent être restreints)
+    await this._enrich(out);
+    return out;
+  },
+
+  _normalize(t) {
+    return {
+      id: 'spotify:' + t.id,
+      platform: 'spotify',
+      title: t.name,
+      artist: t.artists.map(a => a.name).join(', '),
+      artistId: t.artists[0]?.id || t.artists[0]?.name,
+      album: t.album.name,
+      albumArt: t.album.images?.[0]?.url || t.album.images?.[1]?.url || '',
+      durationMs: t.duration_ms,
+      uri: t.uri,
+      previewUrl: t.preview_url || '',
+      externalUrl: t.external_urls?.spotify || '',
+      genres: [],
+      popularity: t.popularity ?? null,
+      year: t.album.release_date ? +t.album.release_date.slice(0, 4) : null,
+      features: null,
+    };
+  },
+
+  async _artists(ids) {
+    if (!ids.length) return [];
+    const r = await this.api('/artists?ids=' + ids.slice(0, 50).join(','));
+    return r.artists || [];
+  },
+
+  async _enrich(tracks) {
+    // genres via artistes (batch)
+    const artistIds = [...new Set(tracks.map(t => t.artistId).filter(Boolean))];
+    const genreMap = {};
+    for (let i = 0; i < artistIds.length; i += 50) {
+      try {
+        const arts = await this._artists(artistIds.slice(i, i + 50));
+        for (const a of arts) genreMap[a.id] = a.genres || [];
+      } catch { /* ignore */ }
+    }
+    for (const t of tracks) t.genres = genreMap[t.artistId] || [];
+    // audio features (endpoint parfois restreint -> on ignore l'erreur)
+    try {
+      for (let i = 0; i < tracks.length; i += 100) {
+        const ids = tracks.slice(i, i + 100).map(t => t.id.replace('spotify:', ''));
+        const r = await this.api('/audio-features?ids=' + ids.join(','));
+        (r.audio_features || []).forEach((f, j) => {
+          if (f && tracks[i + j]) tracks[i + j].features = {
+            energy: f.energy, danceability: f.danceability, valence: f.valence,
+            acousticness: f.acousticness, tempo: f.tempo,
+          };
+        });
+      }
+    } catch { /* audio-features restreint : on s'en passe */ }
+  },
+
+  // ---------- découverte de morceaux pour la radio ----------
+  async discover(seeds, excludeIds) {
+    const exclude = excludeIds || new Set();
+    const candidates = [];
+    const push = (t) => { if (!exclude.has(t.id)) candidates.push(t); };
+
+    // 1) top tracks des artistes de la playlist + artistes similaires
+    const seedArtistIds = seeds.artists.map(a => a.id).filter(Boolean).slice(0, 10);
+    const relatedIds = new Set();
+    for (const aid of seedArtistIds.slice(0, 5)) {
+      try {
+        const r = await this.api(`/artists/${aid}/related-artists`);
+        (r.artists || []).slice(0, 5).forEach(a => relatedIds.add(a.id));
+      } catch { /* ignore */ }
+    }
+    const allArtistIds = [...new Set([...seedArtistIds, ...relatedIds])].slice(0, 25);
+    for (const aid of allArtistIds) {
+      try {
+        const r = await this.api(`/artists/${aid}/top-tracks?market=${this.market}`);
+        (r.tracks || []).slice(0, 15).forEach(t => push(this._normalize(t)));
+      } catch { /* ignore */ }
+    }
+
+    // 2) recherche par genre
+    for (const g of seeds.genres.slice(0, 4)) {
+      try {
+        const r = await this.api(`/search?q=${encodeURIComponent('genre:"' + g + '"')}&type=track&limit=20&market=${this.market}`);
+        (r.tracks?.items || []).forEach(t => push(this._normalize(t)));
+      } catch { /* ignore */ }
+    }
+
+    // 3) endpoint recommendations (si autorisé pour cette app)
+    try {
+      const p = new URLSearchParams({ limit: '30', market: this.market });
+      if (seedArtistIds.length) p.set('seed_artists', seedArtistIds.slice(0, 3).join(','));
+      if (seeds.genres.length) p.set('seed_genres', seeds.genres.slice(0, 2).join(','));
+      if (seeds.tracks.length) p.set('seed_tracks', seeds.tracks.slice(0, 2).join(','));
+      const r = await this.api('/recommendations?' + p.toString());
+      (r.tracks || []).forEach(t => push(this._normalize(t)));
+    } catch { /* endpoint restreint pour les nouvelles apps */ }
+
+    // dédoublonne + enrichit
+    const seen = new Set();
+    const uniq = candidates.filter(t => !seen.has(t.id) && (seen.add(t.id), true));
+    await this._enrich(uniq);
+    return uniq;
+  },
+
+  // ---------- lecture (Web Playback SDK, compte Premium requis) ----------
+  async control(action, params = {}) {
+    const q = new URLSearchParams({ device_id: params.deviceId, ...params.extra });
+    if (action === 'play-uris') {
+      return this.api(`/me/player/play?device_id=${params.deviceId}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uris: params.uris }),
+      });
+    }
+    if (action === 'resume') return this.api(`/me/player/play?device_id=${params.deviceId}`, { method: 'PUT' });
+    if (action === 'pause') return this.api(`/me/player/pause?device_id=${params.deviceId}`, { method: 'PUT' });
+    if (action === 'seek') return this.api(`/me/player/seek?device_id=${params.deviceId}&position_ms=${params.ms}`, { method: 'PUT' });
+    if (action === 'volume') return this.api(`/me/player/volume?device_id=${params.deviceId}&volume_percent=${params.v}`, { method: 'PUT' });
+  },
+};
+
+// ============================================================
+// DEEZER (API publique, zéro configuration — extraits 30 s)
+// ============================================================
+function jsonp(url) {
+  // Deezer n'autorise pas localhost en CORS -> JSONP (output=jsonp&callback=)
+  return new Promise((resolve, reject) => {
+    const cb = 'dzcb' + Math.random().toString(36).slice(2);
+    const s = document.createElement('script');
+    const timer = setTimeout(() => { delete window[cb]; s.remove(); reject(new Error('jsonp timeout')); }, 15000);
+    window[cb] = (d) => { clearTimeout(timer); delete window[cb]; s.remove(); resolve(d); };
+    s.onerror = () => { clearTimeout(timer); delete window[cb]; s.remove(); reject(new Error('jsonp deezer')); };
+    s.src = url + (url.includes('?') ? '&' : '?') + 'output=jsonp&callback=' + cb;
+    document.head.appendChild(s);
+  });
+}
+
+async function dzApi(path) {
+  const url = 'https://api.deezer.com' + path;
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('Deezer ' + r.status);
+    return await r.json();
+  } catch (e) {
+    return jsonp(url); // CORS bloqué depuis localhost -> JSONP
+  }
+}
+
+export const deezer = {
+  id: 'deezer',
+  label: 'Deezer',
+  _genreCache: {},
+
+  _normalize(t) {
+    return {
+      id: 'deezer:' + t.id,
+      platform: 'deezer',
+      title: t.title,
+      artist: t.artist?.name || 'Inconnu',
+      artistId: t.artist?.id || t.artist?.name,
+      album: t.album?.title || '',
+      albumArt: t.album?.cover_big || t.album?.cover_medium || t.album?.cover || '',
+      durationMs: (t.duration || 0) * 1000,
+      uri: null,
+      previewUrl: t.preview || '',
+      externalUrl: t.link || '',
+      genres: [],
+      popularity: t.rank ? Math.min(100, Math.round(t.rank / 10000)) : null,
+      year: t.release_date ? +t.release_date.slice(0, 4) : (t.album?.release_date ? +t.album.release_date.slice(0, 4) : null),
+      features: null,
+      _albumId: t.album?.id ?? null,
+    };
+  },
+
+  // Les listes de morceaux Deezer ne contiennent ni genre ni date de l'album :
+  // on les récupère via /album/{id} (mis en cache), puis le nom du genre via /genre/{id}.
+  async _attachGenres(tracks) {
+    if (!this._albumCache) this._albumCache = {};
+    // playlist de 1000+ titres : on enrichit jusqu'à 200 albums, par paquets de 20
+    const albumIds = [...new Set(tracks.map(t => t._albumId).filter(Boolean))].slice(0, 200);
+    for (let i = 0; i < albumIds.length; i += 20) {
+      await Promise.all(albumIds.slice(i, i + 20).map(async (id) => {
+        if (this._albumCache[id]) return;
+        try {
+          const a = await dzApi('/album/' + id);
+          this._albumCache[id] = {
+            genreId: a.genre_id ?? null,
+            year: a.release_date ? +a.release_date.slice(0, 4) : null,
+          };
+        } catch { this._albumCache[id] = { genreId: null, year: null }; }
+      }));
+    }
+    const genreIds = [...new Set(albumIds.map(id => this._albumCache[id]?.genreId).filter(Boolean))];
+    await Promise.all(genreIds.map(async (gid) => {
+      if (this._genreCache[gid]) return;
+      try { const g = await dzApi('/genre/' + gid); this._genreCache[gid] = g.name ? [g.name.toLowerCase()] : []; }
+      catch { this._genreCache[gid] = []; }
+    }));
+    for (const t of tracks) {
+      const ai = this._albumCache[t._albumId] || {};
+      t.genres = (ai.genreId && this._genreCache[ai.genreId]) || [];
+      if (!t.year && ai.year) t.year = ai.year;
+    }
+  },
+
+  playlistIdFrom(input) {
+    const s = input.trim();
+    if (/^\d+$/.test(s)) return s;
+    const m = s.match(/deezer\.com\/[a-z-]+\/playlist\/(\d+)/i) || s.match(/playlist\/(\d+)/i);
+    return m ? m[1] : null;
+  },
+
+  async playlistTracks(idOrUrl) {
+    const id = this.playlistIdFrom(idOrUrl);
+    if (!id) throw new Error('Lien de playlist Deezer invalide. Colle ex. https://www.deezer.com/fr/playlist/908622995');
+    const pl = await dzApi('/playlist/' + id);
+    if (pl.error) throw new Error(pl.error.message || 'Playlist introuvable');
+    const tracks = [];
+    let index = 0;
+    while (true) {
+      const r = await dzApi(`/playlist/${id}/tracks?limit=100&index=${index}`);
+      if (r.error) break;
+      (r.data || []).forEach(t => tracks.push(this._normalize(t)));
+      if (!r.next || (r.data || []).length === 0) break;
+      index += 100;
+      if (tracks.length >= 2000) break;
+    }
+    await this._attachGenres(tracks);
+    return { name: pl.title, tracks };
+  },
+
+  async searchPlaylists(q) {
+    const r = await dzApi('/search/playlist?q=' + encodeURIComponent(q) + '&limit=25');
+    return (r.data || []).map(p => ({
+      id: String(p.id), name: p.title, count: p.nb_tracks,
+      cover: p.picture_big || p.picture_medium || '', owner: p.user?.name || '',
+    }));
+  },
+
+  async discover(seeds, excludeIds) {
+    const exclude = excludeIds || new Set();
+    const out = [];
+    const push = (t) => { if (t.previewUrl && !exclude.has(t.id)) out.push(t); };
+
+    // top tracks des artistes de ta playlist + artistes similaires
+    const seedArtists = seeds.artists.slice(0, 8);
+    const related = new Set();
+    for (const a of seedArtists.slice(0, 5)) {
+      if (!/^\d+$/.test(String(a.id))) continue;
+      try {
+        const r = await dzApi(`/artist/${a.id}/related`);
+        (r.data || []).slice(0, 4).forEach(x => related.add(x.id));
+      } catch { /* ignore */ }
+    }
+    const allIds = [...new Set([...seedArtists.map(a => a.id).filter(id => /^\d+$/.test(String(id))), ...related])].slice(0, 20);
+    for (const aid of allIds) {
+      try {
+        const r = await dzApi(`/artist/${aid}/top?limit=40`);
+        (r.data || []).forEach(t => push(this._normalize(t)));
+      } catch { /* ignore */ }
+    }
+
+    // radios de genres proches de ton profil + recherche par genre
+    try {
+      const genres = await dzApi('/genre');
+      const wanted = seeds.genres.map(g => g.toLowerCase());
+      for (const g of genres.data || []) {
+        if (!wanted.some(w => g.name.toLowerCase().includes(w) || w.includes(g.name.toLowerCase()))) continue;
+        try {
+          const radios = await dzApi(`/genre/${g.id}/radios`);
+          for (const radio of (radios.data || []).slice(0, 2)) {
+            const tr = await dzApi(`/radio/${radio.id}/tracks?limit=60`);
+            (tr.data || []).forEach(t => push(this._normalize(t)));
+          }
+        } catch { /* ignore */ }
+      }
+    } catch { /* ignore */ }
+    for (const g of seeds.genres.slice(0, 3)) {
+      try {
+        const r = await dzApi('/search?q=' + encodeURIComponent('genre:"' + g + '"') + '&limit=30');
+        (r.data || []).forEach(t => push(this._normalize(t)));
+      } catch { /* ignore */ }
+    }
+
+    const seen = new Set();
+    const uniq = out.filter(t => !seen.has(t.id) && (seen.add(t.id), true));
+    await this._attachGenres(uniq);
+    return uniq;
+  },
+};
+
+// ============================================================
+// APPLE MUSIC / iTunes (aperçus 30 s via iTunes Search API, CORS ok)
+// ============================================================
+export const apple = {
+  id: 'apple',
+  label: 'Apple Music',
+
+  _normalize(r) {
+    return {
+      id: 'itunes:' + r.trackId,
+      platform: 'apple',
+      title: r.trackName,
+      artist: r.artistName,
+      artistId: r.artistName,
+      album: r.collectionName || '',
+      albumArt: (r.artworkUrl100 || '').replace('100x100', '600x600'),
+      durationMs: r.trackTimeMillis || 0,
+      uri: null,
+      previewUrl: r.previewUrl || '',
+      externalUrl: r.trackViewUrl || '',
+      genres: r.primaryGenreName ? [r.primaryGenreName.toLowerCase()] : [],
+      popularity: null,
+      year: r.releaseDate ? +r.releaseDate.slice(0, 4) : null,
+      features: null,
+    };
+  },
+
+  async search(term, limit = 8) {
+    const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=${limit}&country=FR`);
+    if (!r.ok) throw new Error('iTunes ' + r.status);
+    const j = await r.json();
+    return (j.results || []).filter(x => x.previewUrl).map(x => this._normalize(x));
+  },
+
+  // Playlist Apple Music via MusicKit (nécessite un Developer Token perso)
+  async playlistTracks(url) {
+    const token = localStorage.getItem('rp.apple.devToken');
+    if (!token) throw new Error('Pour lire une playlist Apple Music directement, configure un Developer Token MusicKit (voir README section Apple Music). Astuce : colle plutôt la liste des morceaux (export SongShift) ou importe un fichier.');
+    const m = url.match(/music\.apple\.com\/([a-z]{2})\/playlist\/[^/]+\/([^?\s]+)/i);
+    if (!m) throw new Error('Lien Apple Music invalide.');
+    const [, storefront, id] = m;
+    await new Promise((res, rej) => {
+      if (window.MusicKit) return res();
+      const s = document.createElement('script');
+      s.src = 'https://js-cdn.music.apple.com/musickit/v3/musickit.js';
+      s.onload = res; s.onerror = () => rej(new Error('SDK MusicKit introuvable'));
+      document.head.appendChild(s);
+    });
+    const music = MusicKit.getInstance();
+    await MusicKit.configure({ developerToken: token, app: { name: 'Radio Perso', version: '1.0' } });
+    await music.authorize();
+    const tracks = [];
+    let next = `/v1/catalog/${storefront}/playlists/${id}/tracks?limit=100`;
+    while (next && tracks.length < 500) {
+      const r = await music.api.music(next);
+      for (const s of r.data || []) {
+        const a = s.attributes;
+        tracks.push({
+          id: 'apple:' + s.id, platform: 'apple', title: a.name, artist: a.artistName,
+          artistId: a.artistName, album: a.albumName || '',
+          albumArt: (a.artwork?.url || '').replace('{w}x{h}', '600x600'),
+          durationMs: a.durationInMillis || 0, uri: null,
+          previewUrl: '', externalUrl: a.url || '',
+          genres: (a.genreNames || []).map(g => g.toLowerCase()),
+          popularity: null,
+          year: a.releaseDate ? +a.releaseDate.slice(0, 4) : null,
+          features: null,
+        });
+      }
+      next = r.next ? r.next.replace('https://api.music.apple.com', '') : null;
+    }
+    // aperçus via iTunes pour chaque morceau
+    for (const t of tracks) {
+      if (!t.previewUrl) {
+        try { const res = await this.search(`${t.artist} ${t.title}`, 3); if (res[0]) t.previewUrl = res[0].previewUrl; } catch { /* ignore */ }
+      }
+    }
+    return { name: id, tracks };
+  },
+
+  async discover(seeds, excludeIds) {
+    const exclude = excludeIds || new Set();
+    const out = [];
+    // morceaux des artistes de ta playlist + recherches par genre
+    for (const a of seeds.artists.slice(0, 8)) {
+      try {
+        const res = await this.search(a.name, 25);
+        res.forEach(t => { if (!exclude.has(t.id)) out.push(t); });
+      } catch { /* ignore */ }
+    }
+    for (const g of seeds.genres.slice(0, 3)) {
+      try {
+        const res = await this.search(g + ' music', 20);
+        res.forEach(t => { if (!exclude.has(t.id)) out.push(t); });
+      } catch { /* ignore */ }
+    }
+    const seen = new Set();
+    return out.filter(t => t.previewUrl && !seen.has(t.id) && (seen.add(t.id), true));
+  },
+};
+
+// ============================================================
+// Import de fichier / liste texte + résolution automatique
+// ============================================================
+export function parseImport(text) {
+  const items = [];
+  const push = (artist, title) => {
+    if (title && String(title).trim()) items.push({ artist: (artist || '').trim(), title: String(title).trim() });
+  };
+  const trimmed = text.trim();
+  if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+    try {
+      const j = JSON.parse(trimmed);
+      const arr = Array.isArray(j) ? j : (j.tracks?.items || j.items || j.playlist?.tracks || []);
+      for (const o of arr) {
+        const t = o.track || o;
+        const title = t.title || t.trackName || t.name;
+        const artist = t.artist || t.artistName || (Array.isArray(t.artists) ? t.artists.map(a => a.name || a).join(', ') : t.artists);
+        push(artist, title);
+      }
+      return items.slice(0, 300);
+    } catch { /* tombera dans le parsing texte */ }
+  }
+  const lines = trimmed.split(/\r?\n/).filter(l => l.trim());
+  if (!lines.length) return items;
+  const first = lines[0].toLowerCase();
+  const delim = first.includes(';') ? ';' : first.includes('\t') ? '\t' : first.includes(',') ? ',' : null;
+  let start = 0, cols = null;
+  if (delim && /title|track|name| morceau/i.test(first) && /artist|artiste|interpr/i.test(first)) {
+    cols = first.split(delim).map(h => h.trim().toLowerCase());
+    start = 1;
+  }
+  for (let i = start; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    if (cols) {
+      const parts = line.split(delim);
+      const ti = cols.findIndex(c => /^(title|track|name|morceau|titre)$/.test(c));
+      const ai = cols.findIndex(c => /^(artist|artiste|interprète|interprete)$/.test(c));
+      push(parts[ai] || '', parts[ti] || parts[0]);
+    } else {
+      const m = line.split(/\s+[-–—]\s+/);
+      if (m.length >= 2) push(m[0], m.slice(1).join(' - '));
+      else push('', line);
+    }
+  }
+  return items.slice(0, 300);
+}
+
+// Résout "Artiste - Titre" en vrai morceau (Deezer d'abord, iTunes en secours)
+export async function resolveList(items, onProgress) {
+  const out = [];
+  for (let i = 0; i < items.length; i++) {
+    const { artist, title } = items[i];
+    let t = null;
+    const tiers = [];
+    if (artist) tiers.push(`artist:"${artist}" track:"${title}"`, `artist:"${artist}"`, `"${title}"`);
+    else tiers.push(`track:"${title}"`, `"${title}"`);
+    for (const q of tiers) {
+      try {
+        const r = await dzApi('/search?q=' + encodeURIComponent(q) + '&limit=5');
+        const hit = (r.data || []).find(x => x.preview) || (r.data || [])[0];
+        if (hit) { t = deezer._normalize(hit); break; }
+      } catch { /* essaie le suivant */ }
+    }
+    if (!t) {
+      try { const res = await apple.search(`${artist} ${title}`.trim(), 3); t = res[0] || null; } catch { /* ignore */ }
+    }
+    if (t) { await deezer._attachGenres([t]); out.push(t); }
+    if (onProgress && i % 5 === 0) onProgress(i + 1, items.length);
+  }
+  if (onProgress) onProgress(items.length, items.length);
+  return out;
+}
+
+// ============================================================
+// MODE DÉMO (aucun compte requis)
+// ============================================================
+export const DEMO_TRACKS = [
+  ['Daft Punk', 'One More Time'], ['Phoenix', 'Lisztomania'], ['Stromae', 'Alors on danse'],
+  ['Justice', 'D.A.N.C.E.'], ['Angèle', 'Balance ton quoi'], ['Christine and the Queens', 'Tilted'],
+  ['Orelsan', 'Basique'], ['Lomepal', 'Trop beau'], ['Indochine', "L'Aventurier"],
+  ['The Weeknd', 'Blinding Lights'], ['Dua Lipa', 'Levitating'], ['Måneskin', "Beggin'"],
+  ['Queen', "Don't Stop Me Now"], ['Nirvana', 'Smells Like Teen Spirit'],
+  ['Radiohead', 'No Surprises'], ['Amy Winehouse', 'Rehab'], ['Kendrick Lamar', 'HUMBLE.'],
+  ['Beyoncé', 'Crazy in Love'], ['Michael Jackson', 'Billie Jean'], ['Fleetwood Mac', 'Dreams'],
+  ['ABBA', 'Dancing Queen'], ['Édith Piaf', 'La Vie en rose'], ['Jacques Brel', 'Ne me quitte pas'],
+  ['Daft Punk', 'Get Lucky'], ['Billie Eilish', 'bad guy'],
+];

@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Syntonie — ta playlist devient une radio</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📻</text></svg>">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#07070c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Syntonie">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="bg-glow" aria-hidden="true"></div>
+
+<!-- ============ ÉCRAN ACCUEIL ============ -->
+<section id="screen-home" class="screen active">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-logo">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4"/><circle cx="12" cy="12" r="2" fill="#fff" stroke="none"/></svg>
+      </span>
+      <span class="brand-name">Syntonie</span>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn ghost small" id="btn-account">👤 Compte</button>
+      <button class="btn ghost small hidden" id="btn-install">📲 Installer l'app</button>
+      <button class="btn ghost small" id="btn-dj-home">🎙️ Antenne</button>
+    </div>
+  </header>
+
+  <div class="hero">
+    <p class="eyebrow">Ta playlist devient une radio</p>
+    <h1>Ta musique,<br><span class="grad">bien accordée</span>.</h1>
+    <p class="tagline">Connecte Spotify, Deezer, Apple Music ou importe un fichier.<br><strong>Syntonie</strong> analyse tes playlists et génère tes radios perso — animateur, jingles, zéro pub.</p>
+  </div>
+
+  <div class="cards">
+    <article class="card" id="card-spotify">
+      <div class="card-head">
+        <span class="plogo spotify"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 10.2c2.6-.8 5.4-.6 7.6.6M8.8 12.8c2.1-.6 4.3-.4 6.1.5M9.2 15.2c1.6-.4 3.2-.3 4.6.4"/></svg></span>
+        <div><h2>Spotify</h2><span class="badge">Premium · lecture intégrale</span></div>
+      </div>
+      <p>Ouvre tes playlists Spotify et lis les morceaux en entier grâce au lecteur web.</p>
+      <div class="card-actions">
+        <button class="btn primary" id="btn-spotify-connect">Se connecter</button>
+        <button class="btn ghost small" id="btn-spotify-config">Client ID…</button>
+      </div>
+      <p class="status" id="status-spotify"></p>
+    </article>
+
+    <article class="card" id="card-deezer">
+      <div class="card-head">
+        <span class="plogo deezer"><svg viewBox="0 0 24 24" width="22" height="22" fill="#fff"><rect x="4" y="11" width="3.4" height="8" rx="1"/><rect x="10.3" y="7" width="3.4" height="12" rx="1"/><rect x="16.6" y="4" width="3.4" height="15" rx="1"/></svg></span>
+        <div><h2>Deezer</h2><span class="badge">zéro config</span></div>
+      </div>
+      <p>Colle un lien de playlist publique, ou cherche une playlist par nom. Extraits 30 s.</p>
+      <div class="row">
+        <input type="text" id="input-deezer" placeholder="https://www.deezer.com/fr/playlist/… ou « rap français »">
+        <button class="btn primary" id="btn-deezer-go">▶</button>
+      </div>
+      <p class="status" id="status-deezer"></p>
+    </article>
+
+    <article class="card" id="card-apple">
+      <div class="card-head">
+        <span class="plogo apple"><svg viewBox="0 0 24 24" width="22" height="22" fill="#fff"><path d="M9.5 18.2a2.3 2.3 0 1 1-2.3-2.3c.5 0 .9.14 1.3.38V6.1L18.6 4.5v11.3a2.3 2.3 0 1 1-2.3-2.3c.5 0 .9.14 1.3.38V7.6L9.5 9v9.2z"/></svg></span>
+        <div><h2>Apple Music</h2><span class="badge">extraits 30 s</span></div>
+      </div>
+      <p>Colle un lien de playlist Apple Music, ou une liste « Artiste — Titre » par ligne (export SongShift…).</p>
+      <div class="row">
+        <input type="text" id="input-apple" placeholder="https://music.apple.com/fr/playlist/… ou « Artiste — Titre »">
+        <button class="btn primary" id="btn-apple-go">▶</button>
+      </div>
+      <p class="status" id="status-apple"></p>
+    </article>
+
+    <article class="card" id="card-import">
+      <div class="card-head">
+        <span class="plogo file"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V5M7.5 9.5 12 5l4.5 4.5"/><path d="M5 19h14"/></svg></span>
+        <div><h2>Importer un fichier</h2><span class="badge">CSV · TXT · JSON</span></div>
+      </div>
+      <p>Export SongShift, Soundiiz, Exportify… On retrouve chaque morceau automatiquement.</p>
+      <label class="file-btn">Choisir un fichier…
+        <input type="file" id="input-file" accept=".csv,.txt,.json,.tsv" hidden>
+      </label>
+      <p class="status" id="status-file"></p>
+    </article>
+
+    <article class="card demo" id="card-demo">
+      <div class="card-head">
+        <span class="plogo demo"><svg viewBox="0 0 24 24" width="22" height="22" fill="#fff"><path d="M12 3l1.9 5.6 5.6 1.4-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4L12 3z"/><path d="M19 15l.9 2.6 2.6.9-2.6.9L19 22l-.9-2.6-2.6-.9 2.6-.9L19 15z" opacity=".7"/></svg></span>
+        <div><h2>Mode démo</h2><span class="badge">aucun compte</span></div>
+      </div>
+      <p>Une playlist de démo pour écouter ta radio tout de suite, sans rien configurer.</p>
+      <div class="card-actions">
+        <button class="btn primary" id="btn-demo">▶ Lancer la démo</button>
+      </div>
+    </article>
+  </div>
+
+  <section id="my-radios" class="hidden">
+    <h3 class="section-title">📻 Mes stations</h3>
+    <ul id="radios-list" class="radios-list"></ul>
+  </section>
+
+  <div id="playlist-picker" class="picker card-glass hidden">
+    <h3 id="picker-title">Choisis une playlist</h3>
+    <div class="row">
+      <input type="text" id="picker-search" placeholder="Rechercher une playlist…">
+    </div>
+    <ul id="picker-list" class="picker-list"></ul>
+  </div>
+</section>
+
+<!-- ============ ÉCRAN RADIO ============ -->
+<section id="screen-radio" class="screen">
+  <header class="topbar">
+    <button class="btn ghost small" id="btn-back">← Playlists</button>
+    <div class="station-name">
+      <span class="live-dot"></span>
+      <div class="station-titles">
+        <h2 id="station-title">Radio</h2>
+        <span id="station-sub"></span>
+      </div>
+      <span id="dj-live" class="hidden" title="Le DJ parle…">🎙️</span>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn ghost small" id="btn-dj-radio">🎙️ DJ</button>
+      <button class="btn ghost small" id="btn-profile-toggle">Profil</button>
+    </div>
+  </header>
+
+  <div class="radio-main">
+    <div class="player-col">
+      <div class="now-playing card-glass">
+        <div class="art-wrap">
+          <svg class="ring" viewBox="0 0 300 300" aria-hidden="true">
+            <circle class="ring-bg" cx="150" cy="150" r="132"/>
+            <circle id="ring-fg" class="ring-fg" cx="150" cy="150" r="132"/>
+          </svg>
+          <img id="np-art" alt="Pochette" src="">
+        </div>
+        <canvas id="viz" width="640" height="80"></canvas>
+        <h3 id="np-title">—</h3>
+        <p id="np-artist">—</p>
+        <p id="np-why" class="why"></p>
+
+        <div class="controls">
+          <button class="ctl" id="btn-dislike" title="Pas fan (↓)">👎</button>
+          <button class="ctl play" id="btn-playpause" title="Lecture / Pause (espace)">⏸</button>
+          <button class="ctl" id="btn-skip" title="Morceau suivant (→)">⏭</button>
+          <button class="ctl" id="btn-like" title="J'aime (↑)">👍</button>
+        </div>
+        <div class="progress">
+          <span id="time-cur">0:00</span>
+          <input type="range" id="seek" min="0" max="1000" value="0">
+          <span id="time-dur">0:00</span>
+        </div>
+        <div class="vol">
+          <span>🔈</span>
+          <input type="range" id="volume" min="0" max="100" value="70">
+          <span>🔊</span>
+        </div>
+      </div>
+
+      <aside class="profile card-glass hidden" id="profile-panel">
+        <h4>🎯 Ton profil musical</h4>
+        <p class="hint">Basé sur ta playlist de départ. Tes 👍 / 👎 l'affinent en direct.</p>
+        <div id="profile-genres" class="chips"></div>
+        <div id="profile-stats"></div>
+      </aside>
+    </div>
+
+    <aside class="side">
+      <div class="card-glass stations">
+        <h4>Stations</h4>
+        <div id="station-chips" class="chips"></div>
+        <div style="margin-top:10px"><span class="chip static" id="now-cluster">🎧 —</span></div>
+      </div>
+      <div class="card-glass queue">
+        <h4>À suivre</h4>
+        <ul id="queue-list"></ul>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ MODALE SPOTIFY ============ -->
+<div id="modal-spotify" class="modal hidden">
+  <div class="modal-box">
+    <h3>Connecter Spotify</h3>
+    <ol class="howto">
+      <li>Va sur <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> et crée une app (gratuit).</li>
+      <li>Dans <em>Settings</em>, ajoute cette <strong>Redirect URI</strong> exacte :<br>
+        <code id="redirect-uri"></code>
+        <button class="btn ghost small" id="btn-copy-redirect">copier</button>
+      </li>
+      <li>Copie le <strong>Client ID</strong> de l'app ici :</li>
+    </ol>
+    <div class="row">
+      <input type="text" id="input-client-id" placeholder="Client ID Spotify">
+      <button class="btn primary" id="btn-save-client-id">Enregistrer</button>
+    </div>
+    <p class="status" id="status-modal"></p>
+    <button class="btn ghost" id="btn-close-modal" style="margin-top:12px">Fermer</button>
+  </div>
+</div>
+
+<!-- ============ MODALE DJ (ElevenLabs / voix du navigateur) ============ -->
+<div id="modal-dj" class="modal hidden">
+  <div class="modal-box">
+    <h3>🎙️ DJ vocal</h3>
+    <ol class="howto">
+      <li>Choisis le moteur de voix ci-dessous. <strong>ElevenLabs</strong> = qualité studio (clé API requise, elle reste dans ton navigateur). <strong>Voix du navigateur</strong> = gratuit, immédiat, sans clé.</li>
+    </ol>
+    <div class="row">
+      <select id="dj-engine">
+        <option value="elevenlabs">🎙️ ElevenLabs (qualité studio, clé API requise)</option>
+        <option value="browser">💻 Voix du navigateur (gratuit, sans clé)</option>
+      </select>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <input type="password" id="dj-key" placeholder="Clé API ElevenLabs (xi-…) — inutile en mode navigateur">
+      <button class="btn primary" id="dj-save-key">Enregistrer</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <select id="dj-voice"></select>
+      <button class="btn ghost small" id="dj-refresh-voices">Lister mes voix</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <input type="text" id="dj-model" placeholder="Modèle" value="eleven_multilingual_v2">
+      <select id="dj-freq" title="Fréquence des annonces du DJ" style="flex:0 0 150px">
+        <option value="1">chaque morceau</option>
+        <option value="2">1 morceau sur 2</option>
+        <option value="3">1 morceau sur 3</option>
+      </select>
+    </div>
+    <label class="dj-toggle"><input type="checkbox" id="dj-enabled"> Activer l'animateur entre les morceaux</label>
+    <label class="dj-toggle"><input type="checkbox" id="dj-jingles" checked> 🎶 Jingles IA (ElevenLabs Sound Generation)</label>
+    <label class="dj-toggle"><input type="checkbox" id="dj-cache" checked> 💾 Mettre en cache les sons joués (rejeu gratuit, ne consomme plus de quota)</label>
+    <p class="status" id="dj-quota"></p>
+    <div class="row" style="margin-top:14px; align-items:center">
+      <button class="btn ghost" id="dj-test">🔊 Tester la voix</button>
+      <span class="status" id="dj-status"></span>
+    </div>
+    <button class="btn ghost" id="dj-close" style="margin-top:14px">Fermer</button>
+  </div>
+</div>
+
+<!-- ============ MODALE COMPTE ============ -->
+<div id="modal-account" class="modal hidden">
+  <div class="modal-box">
+    <h3>👤 Compte Syntonie</h3>
+    <p class="howto">Un compte synchronise tout sur tes appareils : connexion <strong>Spotify Premium</strong>, clé <strong>ElevenLabs</strong>, voix choisies, radios, titres likés, historique, réglages de l'antenne… Change de téléphone ou d'ordinateur, connecte-toi, tout revient.</p>
+    <div id="account-form">
+      <div class="row">
+        <input type="email" id="acc-email" placeholder="E-mail" autocomplete="email">
+        <input type="password" id="acc-pass" placeholder="Mot de passe (6+ caractères)" autocomplete="current-password">
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn primary" id="acc-login">Se connecter</button>
+        <button class="btn ghost" id="acc-signup">Créer un compte</button>
+      </div>
+      <p class="status" id="acc-status"></p>
+      <p class="hint" id="acc-firebase-note"></p>
+    </div>
+    <div id="account-user" class="hidden">
+      <p style="margin-bottom:8px">Connecté en tant que <b id="acc-email-view"></b></p>
+      <p class="status" id="acc-sync"></p>
+      <button class="btn ghost" id="acc-logout" style="margin-top:10px">Se déconnecter</button>
+    </div>
+    <button class="btn ghost" id="acc-close" style="margin-top:14px">Fermer</button>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "name": "Syntonie",
+  "short_name": "Syntonie",
+  "description": "Ta playlist devient une radio perso : animateur, jingles, zéro pub.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#07070c",
+  "theme_color": "#07070c",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}
