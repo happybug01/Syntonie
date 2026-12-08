@@ -83,16 +83,16 @@ L'app est un **site web installable (PWA)** : manifest + service worker + icône
 | **Fichier** | CSV / TXT / JSON (export SongShift, Soundiiz, Exportify…) | Extraits 30 s |
 | **Démo** | Un clic, aucun compte | Extraits 30 s |
 
-## 🛠 Configurer Spotify (pour la lecture intégrale Premium)
+## 🛠 Spotify (lecture intégrale Premium)
 
-1. Va sur <https://developer.spotify.com/dashboard> → **Create app** (gratuit, compte Spotify requis).
-2. Dans **Settings** de l'app, ajoute la **Redirect URI** exacte affichée dans la modale de Syntonie, ex. :
-   ```
-   http://localhost:8000/
-   ```
-3. Copie le **Client ID** → colle-le dans la modale de Syntonie (« Configurer mon Client ID »).
-4. « Se connecter » → autorise l'app sur Spotify → retour automatique dans Syntonie.
-5. Choisis une de tes playlists → la radio démarre.
+**Un seul Client ID partagé suffit pour tous les utilisateurs** : crée UNE app sur <https://developer.spotify.com/dashboard> → **Create app** (« Syntonie ») → Settings → Redirect URIs :
+```
+https://happybug01.github.io/Syntonie/
+http://localhost:8000/
+```
+Copie le **Client ID** (public par design en PKCE — jamais le Client Secret) → colle-le dans `spotify-client-id.js` du dépôt → déployé pour tout le monde. Chaque utilisateur clique alors directement **« Se connecter »** et s'autorise avec **son propre compte Spotify** (Premium = lecture intégrale via le Web Playback SDK, extraits 30 s sinon). Le bouton « Client ID… » de l'app permet de surcharger localement.
+
+> ⚠️ **Mode Development** = seules les 25 personnes ajoutées dans *Users and Access* peuvent se connecter. Pour un usage public : demande l'**Extended Quota** (formulaire dans le dashboard Spotify, scopes read + streaming — généralement approuvé vite).
 
 Scopes utilisés : `streaming`, lecture/modification de la lecture, playlists privées, bibliothèque.
 

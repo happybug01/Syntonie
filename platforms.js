@@ -1,3 +1,5 @@
+import { SPOTIFY_CLIENT_ID } from './spotify-client-id.js';
+
 // ============================================================
 // platforms.js — connexion & données : Spotify, Deezer, Apple Music,
 // import de fichier, mode démo. Tout est normalisé vers un "track" :
@@ -39,7 +41,7 @@ const redirectUri = () => {
 export const spotify = {
   id: 'spotify',
   label: 'Spotify',
-  clientId: localStorage.getItem('rp.spotify.clientId') || '',
+  clientId: localStorage.getItem('rp.spotify.clientId') || SPOTIFY_CLIENT_ID, // défaut partagé (PKCE, public)
   market: 'FR',
 
   hasToken() {

@@ -1,8 +1,8 @@
 // Service worker Radio Perso : le site devient installable (PWA) et fonctionne hors-ligne.
-const CACHE = 'syntonie-v5';
+const CACHE = 'syntonie-v6';
 const ASSETS = [
   './', 'index.html', 'styles.css', 'app.js', 'platforms.js', 'radio.js', 'player.js', 'dj.js',
-  'account.js', 'firebase-config.js', 'icon.svg',
+  'account.js', 'firebase-config.js', 'spotify-client-id.js', 'icon.svg',
   'manifest.webmanifest',
 ];
 
