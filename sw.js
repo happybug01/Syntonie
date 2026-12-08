@@ -1,9 +1,9 @@
 // Service worker Radio Perso : le site devient installable (PWA) et fonctionne hors-ligne.
-const CACHE = 'syntonie-v6';
+const CACHE = 'syntonie-v7';
 const ASSETS = [
   './', 'index.html', 'styles.css', 'app.js', 'platforms.js', 'radio.js', 'player.js', 'dj.js',
-  'account.js', 'firebase-config.js', 'spotify-client-id.js', 'icon.svg',
-  'manifest.webmanifest',
+  'account.js', 'firebase-config.js', 'firebase-config.example.js', 'spotify-client-id.js',
+  'deezer-app-id.js', 'icon.svg', 'manifest.webmanifest',
 ];
 
 self.addEventListener('install', (e) => {

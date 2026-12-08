@@ -134,13 +134,54 @@ export class Player {
     return this.deviceId;
   }
 
+  // ---------- Deezer SDK (lecture intégrale si compte Deezer Premium, sinon extrait 30 s) ----------
+  async setupDeezer(deezerPlatform) {
+    this._dzSetup = (async () => {
+    try {
+      this._DZ = await deezerPlatform.ensureSdk();
+      this.dzReady = true;
+      this._dzPos = 0; this._dzDur = 0; this._dzPlaying = false; this._dzLastPos = -1;
+      clearInterval(this._dzPoll);
+      this._dzPoll = setInterval(() => {
+        if (this.mode !== 'deezer' || !this._DZ?.player) return;
+        try {
+          const pos = this._DZ.player.getPosition?.() || 0;
+          const dur = this._DZ.player.getDuration?.() || 0;
+          this._dzPlaying = pos > this._dzLastPos && pos < dur;
+          if (pos > 0) this._progressed = true;
+          this._dzLastPos = pos; this._dzPos = pos; this._dzDur = dur;
+          this.emit('tick');
+          if (dur > 0 && pos >= dur - 1 && this._progressed) this.emit('ended');
+        } catch { /* ignore */ }
+      }, 1000);
+      return true;
+    } catch (e) { console.warn('SDK Deezer non dispo, extraits 30 s :', e.message); return false; }
+    })();
+    return this._dzSetup;
+  }
+
   // ---------- lecture ----------
-  async playTrack(track, useSpotify) {
+  async playTrack(track) {
     this.current = track;
     this._progressed = false;
-    if (useSpotify && this.spotifyReady && track.uri) {
+    if (track.platform === 'spotify' && this.spotifyReady && track.uri) {
       this.mode = 'spotify';
       await this._spotifyApi.control('play-uris', { deviceId: this.deviceId, uris: [track.uri] });
+    } else if (track.platform === 'deezer' && (this.dzReady || this._dzSetup)) {
+      // attend que le SDK soit prêt (max 6 s) avant de choisir le mode de lecture
+      if (!this.dzReady) await Promise.race([this._dzSetup, new Promise((r) => setTimeout(r, 6000))]);
+      if (this.dzReady) {
+        this.mode = 'deezer';
+        const numId = +String(track.id).replace('deezer:', '');
+        this._progressed = false;
+        this._DZ.player.playTracks([numId]); // Premium = intégral, sinon extrait 30 s géré par le SDK
+      } else {
+        this.mode = 'html';
+        if (!track.previewUrl) throw new Error('Pas d\'extrait audio pour ce morceau.');
+        this._ensureAnalyser();
+        this.audio.src = track.previewUrl;
+        await this.audio.play();
+      }
     } else {
       this.mode = 'html';
       if (!track.previewUrl) throw new Error('Pas d\'extrait audio pour ce morceau.');
@@ -153,16 +194,19 @@ export class Player {
 
   async pause() {
     if (this.mode === 'spotify' && this.spotifyReady) await this._spotifyApi.control('pause', { deviceId: this.deviceId });
+    else if (this.mode === 'deezer' && this.dzReady) this._DZ.player.pause();
     else this.audio.pause();
   }
 
   async resume() {
     if (this.mode === 'spotify' && this.spotifyReady) await this._spotifyApi.control('resume', { deviceId: this.deviceId });
+    else if (this.mode === 'deezer' && this.dzReady) this._DZ.player.play();
     else { this._ensureAnalyser(); await this.audio.play(); }
   }
 
   get playing() {
     if (this.mode === 'spotify') return !(this.lastState && this.lastState.paused);
+    if (this.mode === 'deezer') return this._dzPlaying;
     return !this.audio.paused;
   }
 
@@ -170,21 +214,25 @@ export class Player {
 
   async seek(ms) {
     if (this.mode === 'spotify' && this.spotifyReady) await this._spotifyApi.control('seek', { deviceId: this.deviceId, ms });
+    else if (this.mode === 'deezer' && this.dzReady) this._DZ.player.seek(ms / 1000);
     else if (this.audio.duration && isFinite(this.audio.duration)) this.audio.currentTime = ms / 1000;
     else this._pendingSeekMs = ms; // appliqué au loadedmetadata
   }
 
   async setVolume(v) { // 0..100
     if (this.mode === 'spotify' && this.spotifyReady) await this._spotifyApi.control('volume', { deviceId: this.deviceId, v: Math.round(v) });
+    else if (this.mode === 'deezer' && this.dzReady) this._DZ.player.setVolume(v / 100);
     else this.audio.volume = v / 100;
   }
 
   get positionMs() {
     if (this.mode === 'spotify') return this.lastState ? this.lastState.position : 0;
+    if (this.mode === 'deezer') return (this._dzPos || 0) * 1000;
     return (this.audio.currentTime || 0) * 1000;
   }
   get durationMs() {
     if (this.mode === 'spotify') return this.lastState ? this.lastState.duration : (this.current?.durationMs || 0);
+    if (this.mode === 'deezer') return (this._dzDur || 0) * 1000 || (this.current?.durationMs || 0);
     return (this.audio.duration || (this.current?.durationMs ? this.current.durationMs / 1000 : 0)) * 1000;
   }
 }

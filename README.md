@@ -78,7 +78,7 @@ L'app est un **site web installable (PWA)** : manifest + service worker + icône
 | Plateforme | Comment | Lecture |
 |---|---|---|
 | **Spotify** | Bouton « Se connecter » + Client ID (gratuit, 2 min) | **Intégrale** si compte Premium (Web Playback SDK), sinon extraits 30 s |
-| **Deezer** | Colle un lien de playlist publique ou cherche par nom | Extraits 30 s, **zéro configuration** |
+| **Deezer** | Lien de playlist publique **ou** bouton « Se connecter avec Deezer » | Extraits 30 s ; **intégrale si compte Deezer Premium** (SDK officiel) |
 | **Apple Music** | Colle une liste de morceaux (`Artiste — Titre` par ligne) ou importe un fichier | Extraits 30 s via iTunes |
 | **Fichier** | CSV / TXT / JSON (export SongShift, Soundiiz, Exportify…) | Extraits 30 s |
 | **Démo** | Un clic, aucun compte | Extraits 30 s |
@@ -97,6 +97,18 @@ Copie le **Client ID** (public par design en PKCE — jamais le Client Secret) �
 Scopes utilisés : `streaming`, lecture/modification de la lecture, playlists privées, bibliothèque.
 
 > ⚠️ Le bouton lecture du navigateur doit rester sur l'onglet Syntonie pour le lecteur Spotify. Si le SDK n'est pas dispo (compte non Premium), l'app bascule automatiquement sur les extraits 30 s.
+
+## 🟣 Deezer (compte connecté = playlists privées + Flow + lecture intégrale Premium)
+
+Sans config, Deezer marche déjà avec un simple lien de playlist publique (extraits 30 s via l'API publique, en JSONP car api.deezer.com n'ouvre pas les CORS).
+
+Pour aller plus loin, crée **UNE app** sur <https://developers.deezer.com/> → **My Apps** → **Create App**, coche **Deezer** comme plateforme et mets l'URL du site (`https://happybug01.github.io/Syntonie/`) dans les domaines autorisés. Copie l'**Application ID** (public par design, le SDK gère l'OAuth — jamais de secret) → colle-le dans `deezer-app-id.js` → déployé pour tout le monde. Chaque utilisateur clique ensuite **« Se connecter avec Deezer »** et s'autorise avec **son propre compte** :
+
+- **Playlists privées** et bibliothèque perso (les mêmes que dans l'app Deezer),
+- **🌊 Flow** : la radio perso officielle de l'utilisateur, passée dans le moteur Syntonie (clustering + enchaînement + animateur IA),
+- **Lecture intégrale** via le SDK officiel (`DZ.player`) si l'utilisateur a **Deezer Premium**, extraits 30 s sinon — le SDK gère la bascule tout seul.
+
+Permissions demandées : `basic_access email offline_access manage_library listening_history`.
 
 ## 🍎 Apple Music (option avancée)
 

@@ -1,4 +1,5 @@
 import { SPOTIFY_CLIENT_ID } from './spotify-client-id.js';
+import { DEEZER_APP_ID } from './deezer-app-id.js';
 
 // ============================================================
 // platforms.js — connexion & données : Spotify, Deezer, Apple Music,
@@ -327,10 +328,67 @@ async function dzApi(path) {
   }
 }
 
+const DZ_PERMS = ['basic_access', 'email', 'offline_access', 'manage_library', 'listening_history'];
+const DZ_SDK = 'https://cdns-files.deezer.com/js/min/dz.js';
+
 export const deezer = {
   id: 'deezer',
   label: 'Deezer',
   _genreCache: {},
+  appId: localStorage.getItem('rp.deezer.appId') || DEEZER_APP_ID,
+  _connected: localStorage.getItem('rp.deezer.connected') === '1',
+
+  // charge le SDK officiel + init (une fois)
+  async ensureSdk() {
+    if (!this.appId) throw new Error('App ID Deezer manquant — crée une app sur developers.deezer.com et mets l\'ID dans deezer-app-id.js');
+    if (!window.DZ) {
+      await new Promise((res, rej) => {
+        const s = document.createElement('script');
+        s.src = DZ_SDK; s.onload = res; s.onerror = () => rej(new Error('SDK Deezer introuvable'));
+        document.head.appendChild(s);
+      });
+    }
+    if (!this._dzInit) { window.DZ.init({ appId: this.appId, permissions: DZ_PERMS }); this._dzInit = true; }
+    return window.DZ;
+  },
+  hasSession() { return this._connected; },
+
+  // connexion OAuth Deezer (popup) — playlists privées + Flow + lecture intégrale si Premium
+  async connect() {
+    const DZ = await this.ensureSdk();
+    let st = await new Promise(res => DZ.getLoginStatus(res));
+    if (st.status !== 'connected') {
+      await new Promise(res => DZ.login(() => res(), { permissions: DZ_PERMS }));
+      st = await new Promise(res => DZ.getLoginStatus(res));
+    }
+    if (st.status !== 'connected') throw new Error('Connexion Deezer refusée.');
+    this._connected = true;
+    localStorage.setItem('rp.deezer.connected', '1');
+    window.dispatchEvent(new CustomEvent('rp-change'));
+  },
+
+  apiDz(path) {
+    const DZ = window.DZ;
+    return new Promise((res, rej) => DZ.api(path, (r) => (r && r.error ? rej(new Error(r.error.message || 'Deezer')) : res(r))));
+  },
+
+  async myPlaylists() {
+    if (!this.hasSession()) return [];
+    const r = await this.apiDz('user/me/playlists?limit=100');
+    return (r.data || []).map(p => ({
+      id: String(p.id), name: p.title, count: p.nb_tracks,
+      cover: p.picture_big || p.picture_medium || '', owner: 'moi',
+    }));
+  },
+
+  // Flow Deezer : la radio perso officielle de l'utilisateur
+  async flowTracks() {
+    if (!this.hasSession()) return [];
+    const r = await this.apiDz('user/me/flow?limit=50');
+    const tracks = (r.data || []).map(t => this._normalize(t));
+    await this._attachGenres(tracks);
+    return tracks;
+  },
 
   _normalize(t) {
     return {

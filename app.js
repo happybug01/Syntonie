@@ -14,6 +14,7 @@ const el = {
   statusSpotify: $('#status-spotify'), statusDeezer: $('#status-deezer'),
   statusApple: $('#status-apple'), statusFile: $('#status-file'),
   inputDeezer: $('#input-deezer'), inputApple: $('#input-apple'),
+  btnDeezerConnect: $('#btn-deezer-connect'),
   picker: $('#playlist-picker'), pickerTitle: $('#picker-title'),
   pickerSearch: $('#picker-search'), pickerList: $('#picker-list'),
   stationTitle: $('#station-title'), stationSub: $('#station-sub'),
@@ -193,6 +194,7 @@ $('#btn-save-client-id').onclick = () => {
   } else if (spotify.hasToken()) {
     setStatus(el.statusSpotify, 'Session Spotify active ✔');
   }
+  if (deezer.hasSession()) setStatus(el.statusDeezer, 'Session Deezer active ✔ — bouton « Se connecter avec Deezer » pour tes playlists privées + Flow');
   account.init(); // compte + synchro cloud (no-op si Firebase non configuré)
   updateAccountBtn();
   renderMyRadios();
@@ -201,6 +203,44 @@ $('#btn-save-client-id').onclick = () => {
 // ============================================================
 // CONNEXION — DEEZER
 // ============================================================
+// Connexion compte Deezer (SDK officiel) : playlists privées, bibliothèque, Flow,
+// et lecture intégrale via DZ.player si l'utilisateur a Deezer Premium.
+el.btnDeezerConnect.onclick = async () => {
+  setStatus(el.statusDeezer, '');
+  try {
+    if (!deezer.appId) {
+      setStatus(el.statusDeezer, 'App ID Deezer non configuré (deezer-app-id.js) — sinon colle juste un lien de playlist publique.', true);
+      return;
+    }
+    if (!deezer.hasSession()) {
+      setStatus(el.statusDeezer, 'Connexion Deezer… (popup d\'autorisation)');
+      await deezer.connect();
+    }
+    setStatus(el.statusDeezer, 'Connecté ✔ chargement de tes playlists…');
+    const list = await deezer.myPlaylists();
+    // entrée Flow en haut de la liste : la radio perso officielle Deezer de l'utilisateur
+    const items = [{ id: '__flow__', name: '🌊 Flow — ta radio Deezer perso', count: '∞', cover: '', owner: 'deezer' }, ...list];
+    setStatus(el.statusDeezer, `${list.length} playlists trouvées — choisis-en une 👇`);
+    showPicker('Deezer — tes playlists', items, { type: 'deezer' }, async (item) => {
+      try {
+        if (item.id === '__flow__') {
+          setStatus(el.statusDeezer, 'Analyse du Flow…');
+          const tracks = await deezer.flowTracks();
+          if (!tracks.length) throw new Error('Flow vide.');
+          startRadio(deezer, tracks, 'Flow Deezer', { name: stationNameFor('Flow Deezer', 'flow'), kind: 'flow' });
+        } else {
+          setStatus(el.statusDeezer, `Analyse de « ${item.name} »…`);
+          const { name, tracks } = await deezer.playlistTracks(item.id);
+          if (!tracks.length) throw new Error('Playlist vide.');
+          startRadio(deezer, tracks, name);
+        }
+      } catch (e) { setStatus(el.statusDeezer, e.message, true); }
+    });
+  } catch (e) {
+    setStatus(el.statusDeezer, e.message, true);
+  }
+};
+
 $('#btn-deezer-go').onclick = async () => {
   const v = el.inputDeezer.value.trim();
   if (!v) return;
@@ -513,6 +553,14 @@ async function startRadio(platformObj, tracks, label, opts = {}) {
       .catch((e) => console.warn('SDK Spotify non dispo, extraits 30 s :', e.message));
   }
 
+  // lecteur Deezer (SDK officiel) si connecté : lecture intégrale avec un compte Premium,
+  // extraits 30 s sinon — le SDK gère ça tout seul
+  if (platformObj.id === 'deezer' && deezer.hasSession() && deezer.appId) {
+    player.setupDeezer(deezer)
+      .then((ok) => { if (ok) toast('Lecteur Deezer actif 🎧'); })
+      .catch((e) => console.warn('SDK Deezer non dispo, extraits 30 s :', e.message));
+  }
+
   radio = createRadio({
     platform: platformObj, seedTracks: tracks, onEvent: handleRadioEvent,
     name: currentRadioName, animator: currentAnimator,
@@ -616,7 +664,7 @@ async function playCurrent(track, reasons) {
     }
   }
   if (my !== playToken) return;
-  player.playTrack(track, platform?.id === 'spotify').then(() => {
+  player.playTrack(track).then(() => {
     if (my !== playToken) return;
     // continuité d'antenne : on reprend à la position sauvegardée…
     if (resumePositionMs > 1000 && (!track.durationMs || resumePositionMs < track.durationMs - 5000)) {
