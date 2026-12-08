@@ -443,6 +443,13 @@ $('#acc-google').onclick = async () => {
     el.accStatus.textContent = 'Connecté avec Google ✅ (synchro en cours…)';
   } catch (e) { el.accStatus.textContent = e.message; el.accStatus.classList.add('error'); }
 };
+$('#acc-forgot').onclick = async (e) => {
+  e.preventDefault();
+  const email = $('#acc-email').value.trim();
+  if (!email) { el.accStatus.textContent = 'Indique ton e-mail d\'abord.'; el.accStatus.classList.add('error'); return; }
+  try { await account.resetPassword(email); el.accStatus.classList.remove('error'); el.accStatus.textContent = 'E-mail de réinitialisation envoyé ✉️'; }
+  catch (err) { el.accStatus.textContent = err.message; el.accStatus.classList.add('error'); }
+};
 
 // ============================================================
 // MES RADIOS (persistées) + RADIO DES TITRES LIKÉS

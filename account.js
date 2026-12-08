@@ -70,6 +70,10 @@ export const account = {
     const cred = await authMod.signInWithPopup(this._auth, provider);
     return cred.user;
   },
+  async resetPassword(email) {
+    const { sendPasswordResetEmail } = await import(FB + '/firebase-auth.js');
+    await sendPasswordResetEmail(this._auth, email);
+  },
   async logout() {
     const { signOut } = await import(FB + '/firebase-auth.js');
     await signOut(this._auth);
