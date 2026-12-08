@@ -2,4 +2,4 @@
 // PUBLIC par design (flux PKCE, aucun secret côté navigateur) : on peut le committer.
 // Ne JAMAIS mettre le Client Secret ici.
 // Redéfinir localement : bouton « Client ID… » dans l'app (stocké en localStorage, synchro compte).
-export const SPOTIFY_CLIENT_ID = ''; // ← coller le Client ID ici
+export const SPOTIFY_CLIENT_ID = 'cfdd935495e0449e998380ddabc50e48'; // ← coller le Client ID ici
