@@ -1,9 +1,10 @@
-// Config Firebase de TON projet (copie firebase-config.example.js et remplis).
-// Laisser tel quel = mode local uniquement (pas de compte / synchro).
+// Config Firebase du projet syntonie-fd67c (web app "Syntonie").
+// apiKey publique par design : l'accès aux données est protégé par les règles Firestore
+// (chaque utilisateur ne voit que users/{son uid}).
 export const firebaseConfig = {
-  apiKey: 'YOUR_API_KEY',
-  authDomain: 'YOUR_PROJECT.firebaseapp.com',
-  projectId: 'YOUR_PROJECT',
-  appId: 'YOUR_APP_ID',
+  apiKey: 'AIzaSyDQQ0JP-UEDVcFTm-Dnbo7jj0N4FOYgUoU',
+  authDomain: 'syntonie-fd67c.firebaseapp.com',
+  projectId: 'syntonie-fd67c',
+  appId: '1:769167760603:web:20a786ed1c014e3c62c0fe',
 };
-export const FIREBASE_ENABLED = firebaseConfig.apiKey !== 'YOUR_API_KEY';
+export const FIREBASE_ENABLED = true;
