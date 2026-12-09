@@ -309,7 +309,7 @@
   <div class="modal-box">
     <h3>🎙️ DJ vocal</h3>
     <ol class="howto">
-      <li>Choisis le <strong>moteur de voix</strong> : ElevenLabs, <strong>Google Cloud TTS</strong> (~1M car./mois gratuits), <strong>Azure Speech</strong> (500k/mois gratuits), <strong>OpenAI TTS</strong>, <strong>Deepgram Aura</strong>, ou la <strong>voix du navigateur</strong> (gratuit, sans clé, 100 % local). La clé API reste dans ton navigateur (synchronisée avec ton compte). Si le moteur devient indisponible (quota, compte bloqué), Syntonie bascule <strong>automatiquement</strong> sur la voix du navigateur + des jingles générés localement : ta radio ne reste jamais muette.</li>
+      <li>Choisis le <strong>moteur de voix</strong> : ElevenLabs, <strong>Google Cloud TTS</strong> (~1M car./mois gratuits), <strong>Azure Speech</strong> (500k/mois gratuits), <strong>OpenAI TTS</strong>, <strong>Deepgram Aura</strong>, ou la <strong>voix du navigateur</strong> (gratuit, sans clé, 100 % local). La clé API reste dans ton navigateur (synchronisée avec ton compte). Si le moteur devient indisponible (quota, compte bloqué), Syntonie <strong>attend la réponse puis affiche l'erreur</strong> et continue en musique — jamais de substitution silencieuse par la voix du navigateur (réservée au moteur « Voix du navigateur » choisi explicitement). Les jingles passent en version 100 % locale.</li>
     </ol>
     <div class="row">
       <select id="dj-engine"></select>

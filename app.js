@@ -63,6 +63,7 @@ let currentRadioName = 'Radio Perso';
 let currentAnimator = PERSONAS[0].name;
 let currentVoice = null; // voix propre à la radio {engine, voiceId, sysVoice}
 let resumePositionMs = 0; // position de reprise d'une radio déjà écoutée
+const warnedDj = new Set(); // moteurs déjà signalés en erreur (toast unique)
 
 const cleanLabel = (s) => (s || 'Perso').replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 40) || 'Perso';
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -613,14 +614,14 @@ $('#dj-test').onclick = async () => {
   if (dj.engine !== 'browser') { dj._quotaOut = false; dj._lastError = null; }
   const label = ENGINES[dj.engine]?.label || dj.engine;
   setStatus(el.djStatus, dj.engine === 'browser' ? 'Voix du navigateur…' : `📡 Envoi à ${label}… (attends le résultat)`);
+  let spoke;
   try {
-    await dj.speak('Bonjour ! Vous écoutez ta radio personnelle. Ici, zéro publicité — que de la musique !', (b) => player.playVoice(b));
+    spoke = await dj.speak('Bonjour ! Vous écoutez ta radio personnelle. Ici, zéro publicité — que de la musique !', (b) => player.playVoice(b));
   } catch (e) { setStatus(el.djStatus, e.message, true); return; }
-  const used = dj._lastEngine === 'browser' ? 'voix du navigateur (repli)' : (ENGINES[dj._lastEngine || dj.engine]?.label || dj.engine);
+  if (spoke === false) { setStatus(el.djStatus, '⚠️ ' + (dj._lastError || 'Moteur indisponible') + ' — aucune voix jouée (pas de repli navigateur)', true); return; }
+  const used = ENGINES[dj._lastEngine || dj.engine]?.label || dj.engine;
   const v = dj.engine === 'browser' ? dj.sysVoice : dj.voiceId;
-  // si le moteur payant a échoué, on affiche la VRAIE erreur au lieu de juste « repli »
-  const err = (dj._lastEngine === 'browser' && dj.engine !== 'browser' && dj._lastError) ? ` ⚠️ ${dj._lastError}` : '';
-  setStatus(el.djStatus, `OK ✔ — moteur : ${used}${v ? ' · voix ' + v : ''}${err}`, !!err);
+  setStatus(el.djStatus, `OK ✔ — moteur : ${used}${v ? ' · voix ' + v : ''}`);
   if (dj.jingles) {
     setStatus(el.djStatus, 'Jingle…');
     const jb = (dj.engine === 'elevenlabs' && dj.apiKey)
@@ -822,8 +823,8 @@ async function startRadio(platformObj, tracks, label, opts = {}) {
   // pré-check quota : tier épuisé OU compte bloqué -> voix du navigateur gratuite pour la session
   if (dj.engine === 'elevenlabs' && dj.apiKey && dj.enabled) {
     dj.quota().then(q => {
-      if (dj._quotaOut) toast('🔋 ElevenLabs indisponible sur ce compte (quota ou compte désactivé) → voix du navigateur gratuite + jingles locaux pour cette session');
-      else if (dj.quotaExhausted(q)) { dj._quotaOut = true; toast('🔋 Quota ElevenLabs atteint → voix du navigateur (gratuit) pour cette session'); }
+      if (dj._quotaOut) toast('⚠️ ElevenLabs indisponible sur ce compte — pas de voix IA ce coup-ci (erreur affichée), la radio continue en musique');
+      else if (dj.quotaExhausted(q)) { dj._quotaOut = true; toast('⚠️ Quota ElevenLabs atteint — pas de voix IA ce coup-ci, la radio continue en musique'); }
     }).catch(() => {});
   }
   await radio.start();
@@ -903,8 +904,13 @@ async function playCurrent(track, reasons) {
         const text = chooseDjText(ctx, prevCluster, curCluster, first);
         if (my !== playToken) return;
         el.djLive.textContent = '🎙️';
-        await dj.speak(text, (b) => player.playVoice(b), currentVoice);
+        const spoke = await dj.speak(text, (b) => player.playVoice(b), currentVoice);
         if (my !== playToken) return;
+        // moteur en erreur : on affiche l'erreur UNE fois, et on passe au morceau (pas de voix du navigateur)
+        if (spoke === false && dj._lastError && !warnedDj.has(currentVoice.engine)) {
+          warnedDj.add(currentVoice.engine);
+          toast('⚠️ ' + dj._lastError + ' — pas de voix ce coup-ci, la musique continue 📻');
+        }
       }
     } catch (e) {
       console.warn('DJ:', e.message);

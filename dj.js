@@ -540,20 +540,28 @@ export const dj = {
   async speak(text, playBlob, voiceOverride) {
     const eng = voiceOverride?.engine || this.engine;
     const sysVoice = voiceOverride?.sysVoice || this.sysVoice;
-    if (eng === 'browser' || this._outEngines[eng]) { this._lastEngine = 'browser'; return this._speakBrowser(text, sysVoice); }
+    // moteur navigateur : choisi explicitement -> voix du système
+    if (eng === 'browser') { this._lastEngine = 'browser'; return this._speakBrowser(text, sysVoice); }
+    // moteur déjà KO dans la session : on ne réessaie pas, on ne met PAS la voix du navigateur
+    if (this._outEngines[eng]) { this._lastEngine = eng + ' (indispo)'; return false; }
     try {
-      const blob = await this.say(text, voiceOverride?.voiceId, eng);
+      // on attend VRAIMENT la réponse du moteur (timeout 20 s pour ne jamais bloquer la radio)
+      const blob = await Promise.race([
+        this.say(text, voiceOverride?.voiceId, eng),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('délai de réponse dépassé (20 s)')), 20000)),
+      ]);
       delete this._outEngines[eng]; // un appel réussi réactive le moteur
       this._lastEngine = eng;
+      this._lastError = null;
       if (blob && playBlob) await playBlob(blob);
       return true;
     } catch (e) {
-      // erreur du moteur demandé (quota, compte bloqué, réseau…) -> repli navigateur pour CE moteur
+      // VRAI problème -> erreur affichée, AUCUNE substitution par la voix du navigateur
       this._outEngines[eng] = true;
-      this._lastEngine = 'browser';
+      this._lastEngine = eng + ' (erreur)';
       this._lastError = (ENGINES[eng]?.label || eng) + ' : ' + e.message;
-      console.warn(this._lastError + ' -> voix du navigateur');
-      return this._speakBrowser(text, sysVoice);
+      console.warn(this._lastError);
+      return false;
     }
   },
 
