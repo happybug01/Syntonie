@@ -79,9 +79,14 @@ L'app est un **site web installable (PWA)** : manifest + service worker + icône
 |---|---|---|
 | **Spotify** | Bouton « Se connecter » + Client ID (gratuit, 2 min) | **Intégrale** si compte Premium (Web Playback SDK), sinon extraits 30 s |
 | **Deezer** | Lien de playlist publique **ou** bouton « Se connecter avec Deezer » | Extraits 30 s ; **intégrale si compte Deezer Premium** (SDK officiel) |
-| **Apple Music** | Colle une liste de morceaux (`Artiste — Titre` par ligne) ou importe un fichier | Extraits 30 s via iTunes |
+| **Apple Music** | Lien **morceau / album / artiste** (`music.apple.com/fr/song|album|artist/…/ID`) ou liste « Artiste — Titre » | Extraits 30 s via iTunes (lookup par ID) |
+| **YouTube Music** | Un ou plusieurs liens vidéo (`watch?v=`, `youtu.be`, `music.youtube.com`) ou liste « Artiste — Titre » | Titre via oEmbed YouTube (CORS ok) → extrait 30 s via Deezer/iTunes |
+| **SoundCloud** | Liens de morceaux (`soundcloud.com/artiste/titre`), sets (`/sets/…`, best-effort) ou liste collée | Titre via oEmbed SoundCloud (CORS `*`) → extrait 30 s via Deezer/iTunes |
+| **Amazon Music** | Liste « Artiste — Titre » copiée depuis l'app (pas d'API publique) ou fichier | Extraits 30 s via Deezer/iTunes |
 | **Fichier** | CSV / TXT / JSON (export SongShift, Soundiiz, Exportify…) | Extraits 30 s |
 | **Démo** | Un clic, aucun compte | Extraits 30 s |
+
+> ℹ️ Pourquoi des extraits 30 s sur YouTube / SoundCloud / Amazon / Apple ? Ces services ne donnent pas l'audio complet sans clé API payante ou compte Premium côté serveur. Syntonie résout chaque titre en **extrait 30 s officiel** (Deezer/iTunes) et enchaîne comme une radio. Spotify Premium et Deezer Premium restent les seuls à lire en **intégral** (SDK officiels navigateur).
 
 ## 🛠 Spotify (lecture intégrale Premium)
 

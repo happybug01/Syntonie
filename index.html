@@ -39,7 +39,7 @@
   <div class="hero">
     <p class="eyebrow">Ta playlist devient une radio</p>
     <h1>Ta musique,<br><span class="grad">bien accordée</span>.</h1>
-    <p class="tagline">Connecte Spotify, Deezer, Apple Music ou importe un fichier.<br><strong>Syntonie</strong> analyse tes playlists et génère tes radios perso — animateur, jingles, zéro pub.</p>
+    <p class="tagline">Connecte Spotify, Deezer, Apple Music, YouTube Music, SoundCloud, Amazon Music ou importe un fichier.<br><strong>Syntonie</strong> analyse tes playlists et génère tes radios perso — animateur, jingles, zéro pub.</p>
   </div>
 
   <div class="cards">
@@ -75,14 +75,53 @@
     <article class="card" id="card-apple">
       <div class="card-head">
         <span class="plogo apple"><svg viewBox="0 0 24 24" width="22" height="22" fill="#fff"><path d="M9.5 18.2a2.3 2.3 0 1 1-2.3-2.3c.5 0 .9.14 1.3.38V6.1L18.6 4.5v11.3a2.3 2.3 0 1 1-2.3-2.3c.5 0 .9.14 1.3.38V7.6L9.5 9v9.2z"/></svg></span>
-        <div><h2>Apple Music</h2><span class="badge">extraits 30 s</span></div>
+        <div><h2>Apple Music</h2><span class="badge">extraits 30 s · liens OK</span></div>
       </div>
-      <p>Colle un lien de playlist Apple Music, ou une liste « Artiste — Titre » par ligne (export SongShift…).</p>
+      <p>Colle un lien <strong>morceau / album / artiste</strong> Apple Music (ex. music.apple.com/fr/song/…/123456), ou une liste « Artiste — Titre » par ligne (export SongShift…).</p>
       <div class="row">
-        <input type="text" id="input-apple" placeholder="https://music.apple.com/fr/playlist/… ou « Artiste — Titre »">
+        <input type="text" id="input-apple" placeholder="https://music.apple.com/fr/song/… ou « Artiste — Titre »">
         <button class="btn primary" id="btn-apple-go">▶</button>
       </div>
       <p class="status" id="status-apple"></p>
+    </article>
+
+    <article class="card" id="card-youtube">
+      <div class="card-head">
+        <span class="plogo youtube"><svg viewBox="0 0 24 24" width="22" height="22" fill="#fff"><path d="M21.6 7.2a2.5 2.5 0 0 0-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4A2.5 2.5 0 0 0 2.4 7.2 26 26 0 0 0 2 12a26 26 0 0 0 .4 4.8 2.5 2.5 0 0 0 1.8 1.8C5.8 19 12 19 12 19s6.2 0 7.8-.4a2.5 2.5 0 0 0 1.8-1.8A26 26 0 0 0 22 12a26 26 0 0 0-.4-4.8zM10 15V9l5.2 3L10 15z"/></svg></span>
+        <div><h2>YouTube Music</h2><span class="badge">extraits 30 s · zéro config</span></div>
+      </div>
+      <p>Colle un ou plusieurs liens vidéo (youtube.com/watch?v=…, youtu.be/…, music.youtube.com/…) ou une liste « Artiste — Titre ».</p>
+      <div class="row">
+        <input type="text" id="input-youtube" placeholder="https://www.youtube.com/watch?v=… (plusieurs liens séparés par des espaces)">
+        <button class="btn primary" id="btn-youtube-go">▶</button>
+      </div>
+      <p class="status" id="status-youtube"></p>
+    </article>
+
+    <article class="card" id="card-soundcloud">
+      <div class="card-head">
+        <span class="plogo soundcloud"><svg viewBox="0 0 24 24" width="22" height="22" fill="#fff"><path d="M3 13.5h1V17H3zM5 12h1v5H5zM7 10.5h1V17H7zM9 9h1v8H9zM11 8h1v9h-1zM13.5 8.5A4.5 4.5 0 0 1 22 12a3.5 3.5 0 0 1-3.5 3.5h-5V8.5z"/></svg></span>
+        <div><h2>SoundCloud</h2><span class="badge">extraits 30 s · zéro config</span></div>
+      </div>
+      <p>Colle un ou plusieurs liens de morceaux (soundcloud.com/artiste/titre), un set (/sets/…), ou une liste « Artiste — Titre ».</p>
+      <div class="row">
+        <input type="text" id="input-soundcloud" placeholder="https://soundcloud.com/artiste/titre …">
+        <button class="btn primary" id="btn-soundcloud-go">▶</button>
+      </div>
+      <p class="status" id="status-soundcloud"></p>
+    </article>
+
+    <article class="card" id="card-amazon">
+      <div class="card-head">
+        <span class="plogo amazon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M4 15.5c2.5 2 5.5 3 8 3s5.5-1 8-3"/><path d="M17.5 17.8l2.5.7-.7-2.5"/><path d="M7 6.5h7a3.5 3.5 0 0 1 0 7H9l-2 3"/></svg></span>
+        <div><h2>Amazon Music</h2><span class="badge">extraits 30 s · liste collée</span></div>
+      </div>
+      <p>Amazon n'offre pas d'API publique : colle ta liste de morceaux au format « Artiste — Titre » (une par ligne), ou importe un fichier exporté.</p>
+      <div class="row">
+        <input type="text" id="input-amazon" placeholder="Artiste — Titre, ou Daft Punk — One More Time …">
+        <button class="btn primary" id="btn-amazon-go">▶</button>
+      </div>
+      <p class="status" id="status-amazon"></p>
     </article>
 
     <article class="card" id="card-import">

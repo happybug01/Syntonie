@@ -1,7 +1,7 @@
 // ============================================================
 // app.js — câblage de l'interface
 // ============================================================
-import { spotify, deezer, apple, parseImport, resolveList, DEMO_TRACKS, fmtTime } from './platforms.js';
+import { spotify, deezer, apple, youtube, soundcloud, amazon, parseImport, resolveList, DEMO_TRACKS, fmtTime } from './platforms.js';
 import { createRadio, STATIONS } from './radio.js';
 import { Player } from './player.js';
 import { dj, PERSONAS } from './dj.js';
@@ -13,6 +13,8 @@ const el = {
   home: $('#screen-home'), radio: $('#screen-radio'),
   statusSpotify: $('#status-spotify'), statusDeezer: $('#status-deezer'),
   statusApple: $('#status-apple'), statusFile: $('#status-file'),
+  statusYoutube: $('#status-youtube'), statusSoundcloud: $('#status-soundcloud'), statusAmazon: $('#status-amazon'),
+  inputYoutube: $('#input-youtube'), inputSoundcloud: $('#input-soundcloud'), inputAmazon: $('#input-amazon'),
   inputDeezer: $('#input-deezer'), inputApple: $('#input-apple'),
   btnDeezerConnect: $('#btn-deezer-connect'),
   picker: $('#playlist-picker'), pickerTitle: $('#picker-title'),
@@ -75,7 +77,7 @@ function stationNameFor(label, kind = 'playlist') {
   ];
   return pick(patterns)();
 }
-const platformFor = (id) => (id === 'spotify' && !spotify.hasToken() ? deezer : ({ spotify, deezer, apple }[id] || deezer));
+const platformFor = (id) => (id === 'spotify' && !spotify.hasToken() ? deezer : ({ spotify, deezer, apple, youtube, soundcloud, amazon }[id] || deezer));
 
 function saveRadio(platformObj, tracks, label, name, animator) {
   const prev = getRadios().find(r => r.platform === platformObj.id && r.label === label);
@@ -269,10 +271,10 @@ $('#btn-apple-go').onclick = async () => {
   const v = el.inputApple.value.trim();
   if (!v) return;
   if (/music\.apple\.com/i.test(v)) {
-    setStatus(el.statusApple, 'Lecture via MusicKit…');
+    setStatus(el.statusApple, 'Lecture du lien Apple Music…');
     try {
-      const { name, tracks } = await apple.playlistTracks(v);
-      if (!tracks.length) throw new Error('Playlist vide.');
+      const { name, tracks } = await apple.linkTracks(v);
+      if (!tracks.length) throw new Error('Aucun morceau trouvé.');
       startRadio(apple, tracks, 'Apple Music · ' + name);
     } catch (e) { setStatus(el.statusApple, e.message, true); }
   } else {
@@ -282,6 +284,42 @@ $('#btn-apple-go').onclick = async () => {
     const tracks = await resolveList(items, (i, n) => setStatus(el.statusApple, `Résolution ${i}/${n}…`));
     startRadio(deezer, tracks, 'Apple Music (liste collée)');
   }
+};
+
+// ============================================================
+// YOUTUBE MUSIC / SOUNDCLOUD / AMAZON MUSIC
+// ============================================================
+$('#btn-youtube-go').onclick = async () => {
+  const v = el.inputYoutube.value.trim();
+  if (!v) return;
+  setStatus(el.statusYoutube, 'Récupération des titres YouTube…');
+  try {
+    const { name, tracks } = await youtube.tracksFromInput(v, (i, n) => setStatus(el.statusYoutube, `Analyse ${i}/${n}…`));
+    if (!tracks.length) throw new Error('Aucun morceau trouvé.');
+    startRadio(youtube, tracks, name);
+  } catch (e) { setStatus(el.statusYoutube, e.message, true); }
+};
+
+$('#btn-soundcloud-go').onclick = async () => {
+  const v = el.inputSoundcloud.value.trim();
+  if (!v) return;
+  setStatus(el.statusSoundcloud, 'Récupération des titres SoundCloud…');
+  try {
+    const { name, tracks } = await soundcloud.tracksFromInput(v, (i, n) => setStatus(el.statusSoundcloud, `Analyse ${i}/${n}…`));
+    if (!tracks.length) throw new Error('Aucun morceau trouvé.');
+    startRadio(soundcloud, tracks, name);
+  } catch (e) { setStatus(el.statusSoundcloud, e.message, true); }
+};
+
+$('#btn-amazon-go').onclick = async () => {
+  const v = el.inputAmazon.value.trim();
+  if (!v) return;
+  setStatus(el.statusAmazon, 'Résolution des morceaux…');
+  try {
+    const { name, tracks } = await amazon.tracksFromList(v, (i, n) => setStatus(el.statusAmazon, `Résolution ${i}/${n}…`));
+    if (!tracks.length) throw new Error('Aucun morceau reconnu.');
+    startRadio(amazon, tracks, name);
+  } catch (e) { setStatus(el.statusAmazon, e.message, true); }
 };
 
 // ============================================================

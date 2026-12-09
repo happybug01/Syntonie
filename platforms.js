@@ -531,6 +531,14 @@ export const deezer = {
 // ============================================================
 // APPLE MUSIC / iTunes (aperçus 30 s via iTunes Search API, CORS ok)
 // ============================================================
+// Lookup iTunes par ID numérique (morceau / album / artist) — CORS *
+async function itunesLookup(id, entity, limit = 200) {
+  const url = `https://itunes.apple.com/lookup?id=${id}&country=FR` + (entity ? `&entity=${entity}` : '') + `&limit=${limit}`;
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('iTunes ' + r.status);
+  return (await r.json()).results || [];
+}
+
 export const apple = {
   id: 'apple',
   label: 'Apple Music',
@@ -560,6 +568,38 @@ export const apple = {
     if (!r.ok) throw new Error('iTunes ' + r.status);
     const j = await r.json();
     return (j.results || []).filter(x => x.previewUrl).map(x => this._normalize(x));
+  },
+
+  // Lien music.apple.com : morceau / album / artiste = ID numérique iTunes → lecture directe.
+  // Les playlists (pl.*) ne passent pas par l'API publique → MusicKit si Developer Token, sinon astuce.
+  async linkTracks(url) {
+    const m = url.match(/music\.apple\.com\/([a-z]{2})\/(song|album|artist|playlist)\/[^/]*\/([^?\s]+)/i)
+           || url.match(/music\.apple\.com\/([a-z]{2})\/(song|album|artist)\/([^?\s]+)/i);
+    if (!m) throw new Error('Lien Apple Music non reconnu (attendu : music.apple.com/fr/song|album|artist/…/ID).');
+    const kind = (m[2] || '').toLowerCase();
+    const id = m[m.length - 1];
+    if (kind === 'playlist' || /^pl\./i.test(id)) {
+      if (localStorage.getItem('rp.apple.devToken')) return this.playlistTracks(url);
+      throw new Error('Les playlists Apple Music (pl.*) ne sont pas lisibles sans Developer Token MusicKit. Astuce : exporte la playlist en CSV (SongShift / TuneMyMusic) et importe le fichier ici, ou colle la liste « Artiste — Titre ».');
+    }
+    if (!/^\d+$/.test(id)) throw new Error('ID Apple Music introuvable dans le lien.');
+    if (kind === 'song') {
+      const rs = await itunesLookup(id);
+      const t = rs.find(r => r.trackId) || rs[0];
+      if (!t) throw new Error('Morceau introuvable sur iTunes.');
+      return { name: `${t.artistName} — ${t.trackName}`, tracks: [this._normalize(t)] };
+    }
+    if (kind === 'album') {
+      const rs = await itunesLookup(id, 'song', 200);
+      const tracks = rs.filter(r => r.trackId).map(r => this._normalize(r));
+      if (!tracks.length) throw new Error('Album introuvable sur iTunes.');
+      return { name: rs[0]?.collectionName || 'Album Apple Music', tracks };
+    }
+    // artist → top morceaux
+    const rs = await itunesLookup(id, 'song', 200);
+    const tracks = rs.filter(r => r.trackId).map(r => this._normalize(r));
+    if (!tracks.length) throw new Error('Artiste introuvable sur iTunes.');
+    return { name: rs[0]?.artistName || 'Artiste Apple Music', tracks };
   },
 
   // Playlist Apple Music via MusicKit (nécessite un Developer Token perso)
@@ -626,6 +666,212 @@ export const apple = {
     }
     const seen = new Set();
     return out.filter(t => t.previewUrl && !seen.has(t.id) && (seen.add(t.id), true));
+  },
+};
+
+// ============================================================
+// YOUTUBE MUSIC — oEmbed public (CORS ok, aucun compte requis).
+// On récupère le titre de chaque vidéo, puis on résout un extrait 30 s
+// via Deezer/iTunes. Les playlists YouTube ne sont PAS lisibles sans clé
+// API (RSS supprimé par YouTube) → on accepte une liste de liens vidéo.
+// ============================================================
+function cleanYTitle(t) {
+  return String(t)
+    .replace(/\([^)]*(official|music video|lyric|lyrics|video|live|audio|visualizer|4k|hd|remaster)[^)]*\)/gi, '')
+    .replace(/\[[^]]*(official|lyric|lyrics|video|audio)[^]]*\]/gi, '')
+    .replace(/\s*[-–]\s*Topic\s*$/i, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+export const youtube = {
+  id: 'youtube',
+  label: 'YouTube Music',
+
+  // extrait tous les IDs vidéo d'un texte collé (watch?v=, youtu.be, shorts, embed, music.youtube)
+  extractIds(input) {
+    const ids = [];
+    const re = /(?:youtube\.com\/(?:watch\?[^\s]*v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/g;
+    let m;
+    while ((m = re.exec(input))) ids.push(m[1]);
+    return [...new Set(ids)];
+  },
+
+  hasPlaylistLink(input) { return /[?&]list=[\w-]+/.test(input); },
+
+  async oembed(id) {
+    const r = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent('https://www.youtube.com/watch?v=' + id)}&format=json`);
+    if (!r.ok) throw new Error('oEmbed ' + r.status);
+    return r.json();
+  },
+
+  // texte collé (liens vidéo séparés par espace/saut de ligne/virgule) → morceaux avec extrait 30 s
+  async tracksFromInput(input, onProgress) {
+    const ids = this.extractIds(input);
+    if (this.hasPlaylistLink(input) && !ids.length) {
+      throw new Error('YouTube bloque la lecture des playlists sans clé API. Colle plutôt les liens des vidéos une par une (ou importe un fichier CSV exporté via SongShift).');
+    }
+    if (!ids.length) {
+      // pas de lien vidéo : tente de traiter le texte comme une liste « Artiste — Titre »
+      const items = parseImport(input);
+      if (!items.length) throw new Error('Colle un ou plusieurs liens vidéo YouTube / YouTube Music (youtube.com/watch?v=…, youtu.be/…, music.youtube.com/watch?v=…).');
+      const tracks = await resolveList(items, onProgress);
+      return { name: 'YouTube (liste collée)', tracks: tracks.map(t => ({ ...t, platform: 'youtube', id: 'yt:' + t.id })) };
+    }
+    const items = [];
+    for (let i = 0; i < ids.length; i++) {
+      try {
+        const o = await this.oembed(ids[i]);
+        const clean = cleanYTitle(o.title);
+        let artist = o.author_name || '', title = clean;
+        const dash = clean.indexOf(' - ');
+        if (dash > 0) { artist = clean.slice(0, dash).trim(); title = clean.slice(dash + 3).trim(); }
+        items.push({ artist, title, art: o.thumbnail_url || '', srcId: ids[i] });
+      } catch { /* vidéo supprimée / privée : on ignore */ }
+      if (onProgress && i % 3 === 0) onProgress(i + 1, ids.length);
+    }
+    if (!items.length) throw new Error('Aucune vidéo lisible dans ce texte.');
+    const tracks = await resolveList(items.map(({ artist, title }) => ({ artist, title })), onProgress);
+    // on rattache l'ID vidéo + la miniature YouTube à l'extrait trouvé (par artiste|titre)
+    const key = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const byKey = new Map(items.map(it => [key(it.artist) + '|' + key(it.title), it]));
+    const out = tracks.map(t => {
+      const src = byKey.get(key(t.artist) + '|' + key(t.title));
+      return { ...t, platform: 'youtube', id: 'yt:' + (src?.srcId || t.id), albumArt: src?.art || t.albumArt };
+    });
+    return { name: ids.length > 1 ? `YouTube Music · ${ids.length} vidéos` : 'YouTube Music', tracks: out };
+  },
+
+  async discover(seeds, excludeIds) {
+    const out = await deezer.discover(seeds, excludeIds);
+    return out.map(t => ({ ...t, platform: 'youtube' }));
+  },
+};
+
+// ============================================================
+// SOUNDCLOUD — oEmbed public (CORS *) pour les liens de morceaux ;
+// les sets (playlists) passent par api.soundcloud.com avec un client_id
+// public (best-effort, rate-limité) ou celui mis dans rp.sc.clientId.
+// ============================================================
+export const soundcloud = {
+  id: 'soundcloud',
+  label: 'SoundCloud',
+
+  // client_ids publics trouvés dans les assets officiels SoundCloud (tournent, rate-limités)
+  _clientIds: ['ZQwbK1JR6Svs9xsJzQ0oDqiegz0A2U8d'],
+
+  extractUrls(input) {
+    const re = /soundcloud\.com\/[^\s,;"']+/g;
+    return [...new Set((input.match(re) || []).map(u => u.replace(/[).,;]+$/, '')))];
+  },
+
+  async oembed(url) {
+    const r = await fetch(`https://soundcloud.com/oembed?format=json&url=${encodeURIComponent(url)}`);
+    if (!r.ok) throw new Error('oEmbed SC ' + r.status);
+    return r.json();
+  },
+
+  async _api(path, url) {
+    const custom = localStorage.getItem('rp.sc.clientId');
+    const cids = [...(custom ? [custom] : []), ...this._clientIds];
+    let lastErr = null;
+    for (const cid of cids) {
+      try {
+        const r = await fetch(`https://api.soundcloud.com${path}${path.includes('?') ? '&' : '?'}client_id=${cid}`);
+        if (r.status === 429) { lastErr = new Error('rate-limit'); continue; }
+        if (!r.ok) throw new Error('SC ' + r.status);
+        return await r.json();
+      } catch (e) { lastErr = e; if (e.message !== 'rate-limit') throw e; }
+    }
+    throw lastErr || new Error('SoundCloud indisponible');
+  },
+
+  _normalizeSc(t) {
+    return {
+      id: 'sc:' + t.id,
+      platform: 'soundcloud',
+      title: t.title,
+      artist: t.user?.username || 'Inconnu',
+      artistId: t.user?.username,
+      album: '',
+      albumArt: (t.artwork_url || '').replace('-large', '-t500x500'),
+      durationMs: t.duration || 0,
+      uri: null,
+      previewUrl: '',
+      externalUrl: t.permalink_url || '',
+      genres: [],
+      popularity: t.likes_count ? Math.min(100, Math.round(t.likes_count / 1000)) : null,
+      year: t.created_at ? +t.created_at.slice(0, 4) : null,
+      features: null,
+    };
+  },
+
+  async tracksFromInput(input, onProgress) {
+    const urls = this.extractUrls(input);
+    if (!urls.length) {
+      const items = parseImport(input);
+      if (!items.length) throw new Error('Colle un ou plusieurs liens SoundCloud (soundcloud.com/artiste/titre ou soundcloud.com/artiste/sets/playlist).');
+      const tracks = await resolveList(items, onProgress);
+      return { name: 'SoundCloud (liste collée)', tracks: tracks.map(t => ({ ...t, platform: 'soundcloud' })) };
+    }
+    const sets = urls.filter(u => /\/sets\//.test(u));
+    const tracks = urls.filter(u => !/\/sets\//.test(u));
+    const items = [];
+    // 1) liens de morceaux → oEmbed (fiable, pas de client_id)
+    for (let i = 0; i < tracks.length; i++) {
+      try {
+        const o = await this.oembed(tracks[i]);
+        const m = String(o.title || '').match(/^(.*)\s+by\s+(.+)$/i);
+        items.push(m ? { artist: m[2].trim(), title: m[1].trim(), art: o.thumbnail_url || '' } : { artist: o.author_name || '', title: cleanYTitle(o.title || '') });
+      } catch { /* ignore */ }
+      if (onProgress && i % 3 === 0) onProgress(i + 1, tracks.length + sets.length);
+    }
+    // 2) sets → API resolve (best-effort) puis résolution des extraits
+    const setTracks = [];
+    for (const u of sets) {
+      try {
+        const res = await this._api('/resolve?url=' + encodeURIComponent(u));
+        if (res.kind === 'playlist' && Array.isArray(res.tracks)) {
+          for (const t of res.tracks.slice(0, 200)) {
+            if (t.title) setTracks.push({ artist: t.user?.username || '', title: t.title });
+          }
+        }
+      } catch { /* rate-limit ou set privé → on continue avec les liens unitaires */ }
+    }
+    const all = [...items, ...setTracks];
+    if (!all.length) throw new Error('Rien de lisible : colle des liens de morceaux SoundCloud (les playlists /sets/ sont souvent rate-limités sans clé API).');
+    const resolved = await resolveList(all, onProgress);
+    return {
+      name: sets.length ? `SoundCloud · set (${resolved.length} morceaux)` : (urls.length > 1 ? `SoundCloud · ${urls.length} liens` : 'SoundCloud'),
+      tracks: resolved.map(t => ({ ...t, platform: 'soundcloud' })),
+    };
+  },
+
+  async discover(seeds, excludeIds) {
+    const out = await deezer.discover(seeds, excludeIds);
+    return out.map(t => ({ ...t, platform: 'soundcloud' }));
+  },
+};
+
+// ============================================================
+// AMAZON MUSIC — pas d'API publique navigateur : on accepte une liste
+// « Artiste — Titre » (copiée depuis l'app Amazon Music) ou un fichier,
+// résolue en extraits 30 s via Deezer/iTunes.
+// ============================================================
+export const amazon = {
+  id: 'amazon',
+  label: 'Amazon Music',
+
+  async tracksFromList(text, onProgress) {
+    const items = parseImport(text);
+    if (!items.length) throw new Error('Colle ta liste de morceaux Amazon Music au format « Artiste — Titre » (une par ligne), ou importe un fichier CSV exporté.');
+    const tracks = await resolveList(items, onProgress);
+    return { name: `Amazon Music · ${tracks.length} morceaux`, tracks: tracks.map(t => ({ ...t, platform: 'amazon' })) };
+  },
+
+  async discover(seeds, excludeIds) {
+    const out = await deezer.discover(seeds, excludeIds);
+    return out.map(t => ({ ...t, platform: 'amazon' }));
   },
 };
 
