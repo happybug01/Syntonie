@@ -1,5 +1,10 @@
 # 📻 Syntonie — ta playlist devient une radio
 
+> ## 📱 [⬇ TÉLÉCHARGER L'APK ANDROID — lien direct](https://github.com/happybug01/Syntonie/releases/latest/download/Syntonie.apk)
+> App native (Kotlin, pas une WebView) : lecture écran éteint, contrôles écran verrouillé/Bluetooth/Android Auto, widget accueil, partage « Partager → Syntonie », hors-ligne, voix IA 100 % locale, **mise à jour intégrée** (vérif + téléchargement avec %/Mo/s + install auto, Android 9+). ~10 Mo, gratuit, sans compte Play.
+>
+> ## 🌐 [Ouvrir le site web](https://happybug01.github.io/Syntonie/) — PWA installable (Android + iOS + desktop)
+
 Transforme **n'importe quelle playlist** (Spotify Premium, Deezer, Apple Music, ou un fichier exporté) en une **radio infinie rien que pour toi**.
 
 L'app analyse ta playlist (genres, artistes, années, énergie, tempo…), construit ton **profil musical**, puis génère un flux continu de morceaux similaires. Tes **👍 / 👎 / ⏭** affinent la radio en direct, et des **stations** (Énergie, Chill, Focus, Découverte…) biaisent le choix des morceaux.
