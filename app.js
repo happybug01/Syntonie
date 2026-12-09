@@ -623,10 +623,14 @@ el.djDownloadModel.onclick = async () => {
   b.disabled = true;
   try {
     setStatus(el.djStatus, `⬇️ Téléchargement du modèle ${LOCAL_MODELS[dj.localModel].label}… 0%`);
-    await dj.downloadLocalModel((ratio, loaded, total) => {
+    await dj.downloadLocalModel(({ ratio, loaded, total, speed }) => {
       const pct = Math.round(ratio * 100);
-      const mo = total ? ` (${(loaded / 1e6).toFixed(0)} / ${(total / 1e6).toFixed(0)} Mo)` : '';
-      setStatus(el.djStatus, `⬇️ Téléchargement… ${pct}%${mo}`);
+      const mb = (n) => (n / 1e6).toFixed(1);
+      // % + Mo faits / total + Mo restants + vitesse Mo/s
+      const txt = total
+        ? `${pct}% · ${mb(loaded)} / ${mb(total)} Mo · reste ${mb(total - loaded)} Mo · ${(speed / 1e6).toFixed(1)} Mo/s`
+        : `${mb(loaded)} Mo · ${(speed / 1e6).toFixed(1)} Mo/s`;
+      setStatus(el.djStatus, `⬇️ Téléchargement… ${txt}`);
     });
     setStatus(el.djStatus, `✅ Modèle ${LOCAL_MODELS[dj.localModel].size} téléchargé et mis en cache — la voix locale fonctionne même hors-ligne`);
   } catch (e) {

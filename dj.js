@@ -444,18 +444,21 @@ export const dj = {
     const reader = res.body.getReader();
     const chunks = [];
     let loaded = 0;
+    const t0 = Date.now();
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       chunks.push(value); loaded += value.length;
-      onProgress?.(total ? loaded / total : 0, loaded, total);
+      const elapsed = (Date.now() - t0) / 1000;
+      const speed = elapsed > 0 ? loaded / elapsed : 0; // octets/s
+      onProgress?.({ ratio: total ? loaded / total : 0, loaded, total, speed, elapsed });
     }
     const blob = new Blob(chunks);
     try {
       const cache = await caches.open('transformers-cache');
       await cache.put(url, new Response(blob));
     } catch { /* le cache HTTP fera le reste */ }
-    onProgress?.(1, loaded, total);
+    onProgress?.({ ratio: 1, loaded, total, speed: loaded / Math.max(0.001, (Date.now() - t0) / 1000), elapsed: (Date.now() - t0) / 1000 });
     return loaded;
   },
 
