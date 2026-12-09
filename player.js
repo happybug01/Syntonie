@@ -72,12 +72,15 @@ export class Player {
   playVoice(blob) {
     return new Promise((resolve) => {
       this._voiceResolve = resolve;
+      let url = null;
+      const cleanup = (ok) => { if (url) { try { URL.revokeObjectURL(url); } catch { /* ignore */ } } this._voiceResolve = null; resolve(ok); };
       try {
-        this.voice.src = URL.createObjectURL(blob);
-        this.voice.onended = () => { this._voiceResolve = null; resolve(true); };
-        this.voice.onerror = () => { this._voiceResolve = null; resolve(false); };
-        this.voice.play().catch(() => { this._voiceResolve = null; resolve(false); });
-      } catch { this._voiceResolve = null; resolve(false); }
+        url = URL.createObjectURL(blob);
+        this.voice.src = url;
+        this.voice.onended = () => cleanup(true);
+        this.voice.onerror = () => cleanup(false);
+        this.voice.play().catch(() => cleanup(false));
+      } catch { cleanup(false); }
     });
   }
 
@@ -98,6 +101,9 @@ export class Player {
   // ---------- Spotify Web Playback SDK ----------
   async setupSpotify(getToken, spotifyApi) {
     this._spotifyApi = spotifyApi;
+    if (this.spotifyReady && this.deviceId) return this.deviceId; // déjà initialisé
+    if (this._spotifySetup) return this._spotifySetup;
+    this._spotifySetup = (async () => {
     if (window.Spotify) return this._makeSpotifyPlayer(getToken);
     await new Promise((resolve, reject) => {
       const s = document.createElement('script');
@@ -108,6 +114,8 @@ export class Player {
       document.head.appendChild(s);
     });
     return this._makeSpotifyPlayer(getToken);
+    })();
+    return this._spotifySetup;
   }
 
   async _makeSpotifyPlayer(getToken) {

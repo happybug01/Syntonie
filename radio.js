@@ -291,6 +291,12 @@ export function createRadio({ platform, seedTracks, onEvent, name, animator, ini
         }
         cands.forEach(t => exclude.add(t.id));
       }
+      // la playlist elle-même participe toujours (base de la radio + repli si discover échoue)
+      for (const t of seedTracks) {
+        if (exclude.has(t.id) || pool.some(p => p.t.id === t.id)) continue;
+        const sc = scoreTrack(t, profile, this.station, feedback, history, prev, recentArtists);
+        pool.push({ t, score: sc.score + 2, reasons: ['dans ta playlist', ...sc.reasons] });
+      }
       if (!pool.length) { emit('queue', { queue: this.queue }); return; }
 
       // 2) sélection DIVERSIFIÉE par cluster (round-robin) puis chaîne gloutonne :

@@ -394,6 +394,7 @@ $('#btn-more-go').onclick = async () => {
 // ============================================================
 $('#input-file').onchange = async (e) => {
   const f = e.target.files[0];
+  e.target.value = ''; // reset pour pouvoir re-choisir le même fichier
   if (!f) return;
   setStatus(el.statusFile, `Lecture de ${f.name}…`);
   const items = parseImport(await f.text());
@@ -838,6 +839,7 @@ function handleRadioEvent(ev) {
   }
 }
 
+el.art.onerror = () => { if (el.art.src !== PLACEHOLDER_ART) el.art.src = PLACEHOLDER_ART; };
 function renderNowPlaying(t, reasons) {
   el.art.src = t.albumArt || PLACEHOLDER_ART;
   el.npTitle.textContent = t.title;
@@ -867,7 +869,8 @@ async function playCurrent(track, reasons) {
   isFirstTrack = false;
   djCounter++;
 
-  const wantVoice = dj.enabled && (dj.engine === 'browser' || !!dj.apiKey) && (first || djCounter % dj.frequency === 0);
+  const voiceEngineOk = dj.engine === 'browser' || dj.engine === 'syntonie' || !!dj.apiKey;
+  const wantVoice = dj.enabled && voiceEngineOk && (first || djCounter % dj.frequency === 0);
   if (wantVoice) {
     el.djLive.textContent = '🎙️';
     el.djLive.classList.remove('hidden');
@@ -943,7 +946,7 @@ function chooseDjText(ctx, prevCluster, curCluster, first) {
 // Préchauffe la prochaine réplique pendant la lecture du morceau en cours
 function prefetchNextDj() {
   if (!dj.enabled || !radio || !radio.queue?.length) return;
-  if (dj.engine === 'browser' || !dj.apiKey) return;
+  if (dj.engine === 'browser' || (dj.engine !== 'syntonie' && !dj.apiKey)) return;
   const next = radio.queue[0];
   if (!next) return;
   const prevCluster = radio.current ? radio.clusterOf(radio.current) : null;
