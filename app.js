@@ -1251,3 +1251,187 @@ player.on('pause', () => { setWakeLock(false); updateMediaSession(); });
     const dx = t.clientX - sx, dy = t.clientY - sy;
     if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
       const now = Date.now();
+      if (now - lastTap < 300) { lastTap = 0; el.btnPlay.onclick(); } else lastTap = now;
+      return;
+    }
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      if (dx > 0) el.btnLike.onclick(); else el.btnSkip.onclick();
+    }
+  }, { passive: true });
+})();
+
+// bannière d'installation sur iOS Safari (pas de beforeinstallprompt sur iOS)
+(() => {
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) && !/crios|fxios/i.test(navigator.userAgent);
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const hint = document.getElementById('ios-install-hint');
+  if (hint && isIOS && !standalone && !sessionStorage.getItem('rp.iosHint')) {
+    hint.classList.remove('hidden');
+    document.getElementById('ios-hint-close').onclick = () => { hint.classList.add('hidden'); sessionStorage.setItem('rp.iosHint', '1'); };
+  }
+})();
+// raccourcis manifest : ?demo=1 lance la démo, ?dj=1 ouvre la modale antenne
+(() => {
+  const q = new URLSearchParams(location.search);
+  if (q.get('demo')) setTimeout(() => document.getElementById('btn-demo')?.click(), 400);
+  if (q.get('dj')) setTimeout(() => openDjModal(), 400);
+})();
+let lastStateSave = 0;
+player.on('tick', () => {
+  const d = player.durationMs, p = player.positionMs;
+  el.timeCur.textContent = fmtTime(p);
+  el.timeDur.textContent = fmtTime(d);
+  if (d && document.activeElement !== el.seek) el.seek.value = Math.round((p / d) * 1000);
+  if (d) {
+    const r = Math.min(1, p / d);
+    setRing(r);
+    // remplissage de la barre de progression
+    el.seek.style.background = `linear-gradient(90deg, var(--accent) ${r * 100}%, rgba(255,255,255,0.12) ${r * 100}%)`;
+  }
+  if (Date.now() - lastStateSave > 5000) { lastStateSave = Date.now(); scheduleSaveState(); } // position toutes les 5 s
+});
+player.on('play', () => {
+  el.btnPlay.textContent = '⏸'; el.artWrap.classList.add('playing');
+  // badge de la source audio réellement utilisée
+  const label = { spotify: 'Spotify Premium', deezer: 'Deezer', youtube: '▶ YouTube intégral', html: '⏱ extrait 30 s' }[player.mode] || player.mode;
+  if (el.srcBadge) el.srcBadge.textContent = label;
+});
+player.on('pause', () => { el.btnPlay.textContent = '▶'; el.artWrap.classList.remove('playing'); });
+
+// ---------- source audio (auto / YouTube intégral / extraits 30 s) ----------
+// Deux sélecteurs (accueil + écran radio) synchronisés via rp.playback
+const PLAYBACK_MSGS = {
+  auto: '🔀 Source auto : Premium si dispo, sinon YouTube intégral gratuit, sinon extrait 30 s',
+  youtube: '▶ Morceaux entiers via YouTube (gratuit, sans compte) — idéal sans Premium',
+  preview: '⏱ Extraits 30 s uniquement',
+};
+function setPlaybackMode(v, announce) {
+  localStorage.setItem('rp.playback', v);
+  if (el.playbackMode.value !== v) el.playbackMode.value = v;
+  if (el.playbackModeHome && el.playbackModeHome.value !== v) el.playbackModeHome.value = v;
+  account.touch();
+  if (announce) toast(PLAYBACK_MSGS[v]);
+}
+el.playbackMode.value = localStorage.getItem('rp.playback') || 'auto';
+el.playbackMode.onchange = () => setPlaybackMode(el.playbackMode.value, true);
+if (el.playbackModeHome) {
+  el.playbackModeHome.value = el.playbackMode.value;
+  el.playbackModeHome.onchange = () => setPlaybackMode(el.playbackModeHome.value, true);
+}
+
+// ---------- PWA : service worker + installation ----------
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstall = e;
+  const b = document.getElementById('btn-install');
+  if (b) b.classList.remove('hidden');
+});
+window.addEventListener('appinstalled', () => {
+  const b = document.getElementById('btn-install');
+  if (b) b.classList.add('hidden');
+  toast('📲 Radio Perso installée !');
+});
+document.getElementById('btn-install')?.addEventListener('click', async () => {
+  if (!deferredInstall) return;
+  deferredInstall.prompt();
+  await deferredInstall.userChoice;
+  deferredInstall = null;
+  document.getElementById('btn-install').classList.add('hidden');
+});
+
+// ---------- popup d'installation : APK Android natif sur Android, PWA ailleurs ----------
+(() => {
+  const pop = document.getElementById('install-pop');
+  if (!pop) return;
+  if (localStorage.getItem('rp.installPop')) return; // l'utilisateur a fermé
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  if (standalone) return; // déjà installée en standalone
+  const ua = navigator.userAgent || '';
+  const isAndroid = /android/i.test(ua);
+  const isIOS = /iphone|ipad|ipod/i.test(ua) && !/crios|fxios/i.test(ua);
+  const isMobile = isAndroid || isIOS || /mobile/i.test(ua);
+
+  const title = document.getElementById('install-pop-title');
+  const args = document.getElementById('install-pop-args');
+  const how = document.getElementById('install-pop-how');
+  const cta = document.getElementById('install-pop-cta');
+  const APK_URL = 'https://github.com/happybug01/Syntonie/releases/latest/download/Syntonie.apk';
+  const rows = (list) => list.map(([i, t]) => `<li><span class="ico">${i}</span>${t}</li>`).join('');
+
+  if (isAndroid) {
+    title.textContent = '📱 Installe l’app Syntonie (APK Android)';
+    args.innerHTML = rows([
+      ['🎧', 'Lecture en arrière-plan, même écran éteint'],
+      ['🔒', 'Contrôles écran verrouillé, Bluetooth et Android Auto'],
+      ['🏠', 'Widget sur l’écran d’accueil (lecture / suivant)'],
+      ['📤', '« Partager → Syntonie » depuis n’importe quelle appli'],
+      ['💾', 'Extraits 30 s en cache pour le hors-ligne'],
+      ['🗣️', 'Voix de l’animateur 100 % locale, aucune clé API'],
+      ['🔄', 'Mise à jour intégrée : vérif auto, téléchargement avec % / Mo/s, install en un geste (Android 9+)'],
+    ]);
+    how.innerHTML = '<b>Comment faire :</b> 1) touche <b>⬇ Télécharger l’APK</b> · 2) ouvre le fichier téléchargé · 3) autorise <b>« Installer des applications inconnues »</b> pour ton navigateur · 4) ouvre <b>Syntonie</b>. Gratuit, ~10 Mo, aucun compte Play requis.';
+    cta.textContent = '⬇ Télécharger l’APK';
+    cta.href = APK_URL;
+    cta.setAttribute('download', 'Syntonie.apk');
+  } else {
+    title.textContent = '📲 Installe Syntonie comme une vraie appli';
+    args.innerHTML = rows([
+      ['🏠', 'Une vraie icône sur ton écran d’accueil / bureau'],
+      ['🚀', 'Ouverture plein écran, sans barre de navigateur'],
+      ['⚡', 'Interface en cache : plus rapide, partiellement hors-ligne'],
+      ['🎙️', 'Tes radios perso + animateur IA + jingles, zéro pub'],
+    ]);
+    const steps = isIOS
+      ? '<b>iPhone / iPad (Safari) :</b> bouton <b>Partager ⬆️</b> en bas → <b>« Sur l’écran d’accueil »</b> → <b>Ajouter</b>.'
+      : isMobile
+        ? '<b>Mobile :</b> menu <b>⋮</b> du navigateur → <b>« Installer l’appli »</b> ou <b>« Ajouter à l’écran d’accueil »</b>.'
+        : '<b>Ordinateur :</b> icône <b>⬇</b> dans la barre d’adresse → <b>« Installer »</b>.';
+    how.innerHTML = `<b>Comment faire :</b> ${steps}`;
+    cta.textContent = '📲 Installer l’app';
+    cta.href = '#';
+    cta.onclick = async (e) => {
+      e.preventDefault();
+      if (deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; }
+      else toast(isIOS ? 'Safari : Partager ⬆️ → « Sur l’écran d’accueil »' : 'Menu ⋮ → « Installer l’appli »');
+    };
+  }
+
+  const close = () => { pop.classList.add('hidden'); localStorage.setItem('rp.installPop', '1'); };
+  document.getElementById('install-pop-x').onclick = close;
+  document.getElementById('install-pop-close').onclick = close;
+  pop.addEventListener('click', (e) => { if (e.target === pop) close(); });
+  setTimeout(() => pop.classList.remove('hidden'), 1400);
+})();
+
+// ---------- raccourcis clavier (écran radio) ----------
+document.addEventListener('keydown', (e) => {
+  const tag = e.target?.tagName;
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  if (!el.radio.classList.contains('active')) return;
+  if (e.code === 'Space') { e.preventDefault(); el.btnPlay.onclick(); }
+  else if (e.key === 'ArrowRight') { el.btnSkip.onclick(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); el.btnLike.onclick(); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); el.btnDislike.onclick(); }
+});
+
+// ---------- visualiseur ----------
+const cv = el.viz.getContext('2d');
+(function drawViz() {
+  requestAnimationFrame(drawViz);
+  const W = el.viz.width, H = el.viz.height, bars = 48, bw = W / bars;
+  cv.clearRect(0, 0, W, H);
+  const data = player.getAnalyserData();
+  const t = Date.now() / 250;
+  for (let i = 0; i < bars; i++) {
+    let v;
+    if (data && player.playing && data.some(x => x > 0)) v = data[Math.floor((i / bars) * data.length)] / 255;
+    else v = player.playing ? 0.12 + 0.1 * (0.5 + 0.5 * Math.sin(t + i * 0.7)) : 0.04;
+    const h = Math.max(2, v * H * 0.92);
+    cv.fillStyle = `hsl(${150 - i * 1.6}, 85%, ${45 + v * 25}%)`;
+    cv.fillRect(i * bw + 1, H - h, bw - 2, h);
+  }
+})();
