@@ -10,7 +10,8 @@
 import { account, FB_BASE } from './account.js';
 
 const API = 'https://api.elevenlabs.io/v1';
-const DEFAULT_VOICE = '21m00Tcm4TlvDq8ikWAM'; // Rachel (multilingue, très bonne en français)
+const DEFAULT_VOICE = '21m00Tcm4TlvDq8ikWAM'; // Rachel (EN) — ancien défaut automatique, plus utilisé
+const DEFAULT_VOICE_FR = 'XB0fDUnXU5powFXDhCwa'; // Charlotte — voix FRANÇAISE par défaut (premade ElevenLabs)
 const DEFAULT_MODEL = 'eleven_multilingual_v2';
 
 // ============================================================
@@ -24,25 +25,27 @@ export const ENGINES = {
     keyUrl: 'https://console.cloud.google.com/apis/credentials', keyUrlLabel: 'Créer ma clé Google Cloud (API Text-to-Speech à activer)' },
   azure:      { label: 'Azure Speech', keyHint: 'clé d’abonnement', note: '500 000 car./mois gratuits', region: true,
     keyUrl: 'https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices', keyUrlLabel: 'Créer ma ressource Azure Speech (clé dans « Keys and Endpoint »)' },
-  openai:     { label: 'OpenAI TTS', keyHint: 'sk-…', note: 'payant (tts-1 / tts-1-hd)', model: ['tts-1', 'tts-1-hd'],
+  openai:     { label: 'OpenAI TTS', keyHint: 'sk-…', note: 'payant (tts-1 / tts-1-hd) — voix multilingues, le français passe très bien', model: ['tts-1', 'tts-1-hd'],
     keyUrl: 'https://platform.openai.com/api-keys', keyUrlLabel: 'Créer ma clé OpenAI' },
-  deepgram:   { label: 'Deepgram Aura', keyHint: 'clé Deepgram', note: '200 $ de crédit offert (voix Aura, plutôt EN)',
+  deepgram:   { label: 'Deepgram Aura', keyHint: 'clé Deepgram', note: '200 $ de crédit offert (voix Aura = anglais uniquement)',
     keyUrl: 'https://console.deepgram.com/', keyUrlLabel: 'Créer ma clé Deepgram' },
   syntonie:   { label: 'Voix Syntonie (IA locale)', note: 'gratuit, sans clé, 100 % local — modèle ~90 Mo téléchargé une fois (Kokoro/KokoroJS, voix FR ff_siwis)' },
   browser:    { label: 'Voix du navigateur', note: 'gratuit, sans clé, 100 % local' },
 };
 
 // voix Kokoro disponibles (FR en premier) — chargées à la demande depuis Hugging Face (CORS *)
-const KOKORO_VOICES = ['ff_siwis', 'af_heart', 'af_bella', 'am_adam', 'am_echo', 'bf_emma', 'jf_alpha', 'jf_gongitsune']
-  .map(v => ({ id: v, name: v + (v.startsWith('ff_') ? ' · FR 🇫🇷' : ''), language: v.startsWith('ff_') ? 'fr' : 'multi' }));
+// Kokoro-82M n'a qu'une seule voix française (ff_siwis) : c'est la voix par défaut.
+const KOKORO_LANG = { af: 'en-US 🇺🇸', am: 'en-US 🇺🇸', bf: 'en-GB 🇬🇧', ef: 'es-ES 🇪🇸', ff: 'fr-FR 🇫🇷', hf: 'hi-IN 🇮🇳', if: 'it-IT 🇮🇹', jf: 'ja-JP 🇯🇵', pf: 'pt-BR 🇧🇷', zf: 'zh-CN 🇨🇳' };
+const KOKORO_VOICES = ['ff_siwis', 'af_heart', 'af_bella', 'am_adam', 'am_echo', 'bf_emma', 'ef_dora', 'jf_alpha', 'jf_gongitsune', 'pf_dora']
+  .map(v => ({ id: v, name: v + ' · ' + (KOKORO_LANG[v.slice(0, 2)] || 'multi'), language: v.startsWith('ff_') ? 'fr' : v.slice(0, 2) }));
 
 const STATIC_VOICES = {
   syntonie: KOKORO_VOICES,
-  openai: ['alloy', 'ash', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer'].map(v => ({ id: v, name: v })),
+  openai: ['nova', 'shimmer', 'alloy', 'ash', 'coral', 'echo', 'fable', 'onyx', 'sage'].map(v => ({ id: v, name: v + ' · multi (FR ok)', language: 'multi' })),
   azure: ['fr-FR-DeniseNeural', 'fr-FR-HenriNeural', 'fr-FR-AlainNeural', 'fr-FR-BrigitteNeural', 'fr-FR-CelesteNeural', 'fr-FR-JeromeNeural', 'fr-FR-RemyMultilingualNeural', 'fr-FR-VivienneNeural']
     .map(v => ({ id: v, name: v })),
   deepgram: ['aura-asteria-en', 'aura-luna-en', 'aura-stella-en', 'aura-athena-en', 'aura-hera-en', 'aura-orion-en', 'aura-arcas-en', 'aura-perseus-en', 'aura-angus-en', 'aura-orpheus-en', 'aura-zeus-en', 'aura-asteria-multi']
-    .map(v => ({ id: v, name: v })),
+    .map(v => ({ id: v, name: v + ' · EN 🇬🇧', language: 'en' })),
   google: ['fr-FR-Neural2-A', 'fr-FR-Neural2-B', 'fr-FR-Neural2-C', 'fr-FR-Neural2-D', 'fr-FR-Studio-A', 'fr-FR-Studio-D', 'fr-FR-Wavenet-A', 'fr-FR-Wavenet-B', 'fr-FR-Wavenet-C', 'fr-FR-Wavenet-D']
     .map(v => ({ id: v, name: v })),
 };
@@ -197,11 +200,15 @@ const _migrate = (mapKey, oldKey, dflt) => {
   return Object.keys(m).length ? m : (dflt ? { elevenlabs: dflt } : {});
 };
 
+// voix par défaut : FRANÇAIS partout (ElevenLabs Charlotte, Kokoro ff_siwis, Google/Azure fr-FR…)
+const _voices = _migrate('rp.dj.voices', 'rp.dj.voice', DEFAULT_VOICE_FR);
+if (_voices.elevenlabs === DEFAULT_VOICE) _voices.elevenlabs = DEFAULT_VOICE_FR; // ancien défaut auto (Rachel EN) -> FR
+
 export const dj = {
   enabled: localStorage.getItem('rp.dj.enabled') === '1',
   engine: localStorage.getItem('rp.dj.engine') || 'elevenlabs', // clé de ENGINES
   keys: _migrate('rp.dj.keys', 'rp.dj.key', null),          // { elevenlabs: 'xi-…', google: 'AIza…', … }
-  voices: _migrate('rp.dj.voices', 'rp.dj.voice', DEFAULT_VOICE), // { moteur: voiceId }
+  voices: _voices,                                          // { moteur: voiceId }
   models: _migrate('rp.dj.models', 'rp.dj.model', DEFAULT_MODEL), // { moteur: modèle }
   azureRegion: localStorage.getItem('rp.dj.azureRegion') || 'westeurope',
   localModel: localStorage.getItem('rp.dj.localModel') || 'q8', // modèle Kokoro local (syntonie)
@@ -217,7 +224,7 @@ export const dj = {
   // compatibilité : apiKey / voiceId / model = valeurs du moteur courant
   get apiKey() { return this.keys[this.engine] || ''; },
   set apiKey(v) { this.keys[this.engine] = v; this.save(); },
-  get voiceId() { return this.voices[this.engine] || (this.engine === 'elevenlabs' ? DEFAULT_VOICE : (STATIC_VOICES[this.engine]?.[0]?.id || '')); },
+  get voiceId() { return this.voices[this.engine] || (this.engine === 'elevenlabs' ? DEFAULT_VOICE_FR : (STATIC_VOICES[this.engine]?.[0]?.id || '')); },
   set voiceId(v) { this.voices[this.engine] = v; this.save(); },
   get model() { return this.models[this.engine] || (ENGINES[this.engine]?.model?.[1] || ENGINES[this.engine]?.model?.[0] || DEFAULT_MODEL); },
   set model(v) { this.models[this.engine] = v; this.save(); },
@@ -279,10 +286,36 @@ export const dj = {
     const r = await fetch(API + '/voices', { headers: { 'xi-api-key': this.apiKey } });
     if (!r.ok) throw new Error('ElevenLabs /voices -> ' + r.status + ' (clé API invalide ?)');
     const j = await r.json();
-    return (j.voices || []).map(v => ({
+    const vs = (j.voices || []).map(v => ({
       id: v.voice_id, name: v.name,
-      language: v.labels?.language || '', accent: v.labels?.accent || '',
-    })).sort((a, b) => (b.language === 'fr') - (a.language === 'fr')); // voix FR d'abord
+      language: (v.labels?.language || v.fine_tuning?.language || '').toLowerCase(),
+      accent: v.labels?.accent || '',
+    })).sort((a, b) => ((b.language === 'fr') - (a.language === 'fr')) // voix FR d'abord
+      || ((b.language.startsWith('fr') ? 1 : 0) - (a.language.startsWith('fr') ? 1 : 0))
+      || a.name.localeCompare(b.name));
+    // aucune voix choisie -> on prend la 1re voix FR de la liste et on la mémorise
+    if (!this.voices.elevenlabs) {
+      const fr = vs.find(v => v.language === 'fr' || v.language.startsWith('fr'));
+      if (fr) { this.voices.elevenlabs = fr.id; this.save(); }
+    }
+    return vs;
+  },
+
+  // résout la voix française par défaut d'ElevenLabs (liste API si clé dispo, sinon Charlotte intégrée)
+  async _frenchElevenLabsVoice() {
+    const key = this.keys.elevenlabs;
+    if (key) {
+      try {
+        const r = await fetch(API + '/voices', { headers: { 'xi-api-key': key } });
+        if (r.ok) {
+          const j = await r.json();
+          const fr = (j.voices || []).find(v => (v.labels?.language || v.fine_tuning?.language || '').toLowerCase() === 'fr')
+                  || (j.voices || []).find(v => (v.labels?.language || '').toLowerCase().startsWith('fr'));
+          if (fr) { this.voices.elevenlabs = fr.voice_id; this.save(); return fr.voice_id; }
+        }
+      } catch { /* repli sur la voix FR intégrée */ }
+    }
+    return DEFAULT_VOICE_FR; // Charlotte (FR)
   },
 
   listSystemVoices() {
@@ -315,7 +348,8 @@ export const dj = {
     if (eng === 'browser') throw new Error('Moteur navigateur : utiliser _speakBrowser.');
     const key = this.keys[eng];
     if (eng !== 'syntonie' && !key) throw new Error('Clé API ' + (ENGINES[eng]?.label || eng) + ' manquante.');
-    const voice = voiceIdOverride || this.voices[eng] || (STATIC_VOICES[eng]?.[0]?.id) || (eng === 'elevenlabs' ? DEFAULT_VOICE : '');
+    let voice = voiceIdOverride || this.voices[eng] || (STATIC_VOICES[eng]?.[0]?.id) || '';
+    if (!voice && eng === 'elevenlabs') voice = await this._frenchElevenLabsVoice(); // défaut = voix FR
     const model = this.models[eng] || (ENGINES[eng]?.model?.[1] || ENGINES[eng]?.model?.[0]) || DEFAULT_MODEL;
     const cacheKey = 'tts:' + eng + '|' + hashStr(voice + '|' + model + '|' + text);
     const hit = await this._cacheLookup(cacheKey);
