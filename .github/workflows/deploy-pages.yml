@@ -51,15 +51,19 @@ jobs:
         run: |
           set +e
           sudo apt-get install -y -qq unzip >/dev/null 2>&1
-          export ANDROID_HOME=/opt/android-sdk
+          # Le runner GitHub a déjà un SDK préinstallé : on l'utilise (sinon conflit ANDROID_HOME/ANDROID_SDK_ROOT)
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          unset ANDROID_SDK_ROOT
           echo "JAVA_HOME=$JAVA_HOME"; java -version 2>&1
-          mkdir -p "$ANDROID_HOME/cmdline-tools"
-          curl -sSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/ct.zip
-          unzip -q /tmp/ct.zip -d "$ANDROID_HOME/cmdline-tools"
-          mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses > /dev/null
-          echo "sdkmanager licenses rc=$?"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;36.0.0" > /tmp/sdk.log 2>&1
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            mkdir -p "$ANDROID_HOME/cmdline-tools"
+            curl -sSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/ct.zip
+            unzip -q /tmp/ct.zip -d "$ANDROID_HOME/cmdline-tools"
+            mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+          fi
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /tmp/sdk.log 2>&1
           echo "sdkmanager install rc=$?"
           tail -5 /tmp/sdk.log
           curl -sSL https://services.gradle.org/distributions/gradle-8.10.2-bin.zip -o /tmp/gradle.zip
