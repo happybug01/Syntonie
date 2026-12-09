@@ -79,15 +79,15 @@ export class Player {
   // ---------- voix du DJ ----------
   get voicePlaying() { return !this.voice.paused && !this.voice.ended; }
 
-  playVoice(blob) {
+  playVoice(src) { // src = Blob (cache local/cloud) OU URL string (ex. Google Translate TTS, lu directement sans CORS)
     return new Promise((resolve) => {
       if (this._voiceResolve) { const prev = this._voiceResolve; this._voiceResolve = null; prev(false); } // ne laisse jamais une promesse en suspens
       this._voiceResolve = resolve;
       let url = null;
       const cleanup = (ok) => { if (url) { try { URL.revokeObjectURL(url); } catch { /* ignore */ } } this._voiceResolve = null; resolve(ok); };
       try {
-        url = URL.createObjectURL(blob);
-        this.voice.src = url;
+        if (typeof src === 'string') this.voice.src = src; // URL directe
+        else { url = URL.createObjectURL(src); this.voice.src = url; }
         this.voice.onended = () => cleanup(true);
         this.voice.onerror = () => cleanup(false);
         this.voice.play().catch(() => cleanup(false));

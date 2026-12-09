@@ -1,42 +1,25 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>test WS Edge</title></head>
+<html><head><meta charset="utf-8"><title>test Google Translate TTS</title></head>
 <body style="font:14px monospace;background:#111;color:#eee">
-<h3>Test WebSocket Edge TTS — variantes de handshake</h3>
+<h3>Test Google Translate TTS (cloud, sans clé, FR)</h3>
 <script type="module">
 const WH = 'https://webhook.site/9abf7291-937e-42d3-8823-d97f45833d2c?log=';
 const log = (m) => { const d = document.createElement('div'); d.textContent = m; document.body.appendChild(d);
   try { fetch(WH + encodeURIComponent(String(m)), { mode: 'no-cors' }); } catch (e) {} };
-const TOKEN = '6A5AA1D4EAFF4E9FB37E23D68491D6F4';
-async function gec() {
-  const ticks = Math.floor((Date.now() / 1000 + 11644473600) * 1e7);
-  const rounded = ticks - (ticks % 3000000);
-  const dg = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(rounded) + TOKEN));
-  return btoa(String.fromCharCode(...new Uint8Array(dg)));
-}
-function tryWs(label, url) {
-  return new Promise((res) => {
-    let settled = false;
-    const t = setTimeout(() => { if (!settled) { settled = true; log(label + ' -> TIMEOUT'); res(); } }, 12000);
-    try {
-      const ws = new WebSocket(url);
-      ws.onopen = () => { if (!settled) { settled = true; clearTimeout(t); log(label + ' -> OPEN ✔'); try { ws.close(); } catch {} res(); } };
-      ws.onerror = () => { if (!settled) { settled = true; clearTimeout(t); log(label + ' -> ERROR'); res(); } };
-      ws.onclose = (ev) => { if (!settled) { settled = true; clearTimeout(t); log(label + ' -> CLOSE code=' + ev.code + ' reason=' + (ev.reason || '').slice(0, 80)); res(); } };
-    } catch (e) { if (!settled) { settled = true; clearTimeout(t); log(label + ' -> THROW ' + e.message); res(); } }
-  });
-}
 try {
-  const g = await gec();
-  log('gec=' + g.slice(0, 12) + '…');
-  const cid = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
-  // 1) sans GEC (contrôle : doit être refusé)
-  await tryWs('sans-GEC', `wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=${TOKEN}&ConnectionId=${cid()}`);
-  // 2) GEC + différentes versions
-  for (const ver of ['1-130.0.2849.68', '1-131.0.3124.67', '1-129.0.2703.99', '1-133.0.3204.45']) {
-    await tryWs('gec v' + ver, `wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=${TOKEN}&Sec-MS-GEC=${encodeURIComponent(g)}&Sec-MS-GEC-Version=${ver}&ConnectionId=${cid()}`);
-  }
-  // 3) autre domaine edge connu
-  await tryWs('azure-cognitiveservices', `wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=${TOKEN}&Sec-MS-GEC=${encodeURIComponent(g)}&Sec-MS-GEC-Version=1-130.0.2849.68&ConnectionId=${cid()}&Kungfu=true`);
+  const { dj } = await import('./dj.js');
+  log('dj importé, engine défaut=' + dj.engine);
+  log('génération gtranslate fr…');
+  const out = await dj.say('Bonjour ! Vous écoutez Syntonie, ta radio personnelle. Zéro publicité, que de la musique !', null, 'gtranslate');
+  log('URL obtenue: ' + String(out).slice(0, 90) + '…');
+  const a = new Audio(out);
+  a.oncanplaythrough = () => log('AUDIO PRÊT (canplaythrough)');
+  a.onerror = () => log('AUDIO ERROR code=' + (a.error && a.error.code));
+  await a.play();
+  log('✔ LECTURE LANCÉE — voix FR cloud sans clé (translate.google.com)');
+  // test du repli : moteur bidon -> doit replier sur gtranslate via speak()
+  const ok = await dj.speak('Test de repli cloud sur Google Translate.', (b) => { log('playBlob reçu: ' + String(b).slice(0, 60)); return Promise.resolve(true); }, { engine: 'elevenlabs', voiceId: '' });
+  log('speak avec repli -> ' + ok + ' lastEngine=' + dj._lastEngine + (dj._lastFallback ? ' fallback=' + dj._lastFallback.slice(0, 60) : ''));
   log('TEST TERMINÉ');
 } catch (e) { log('ERREUR: ' + (e && e.message || e)); }
 </script>

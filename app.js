@@ -491,7 +491,7 @@ el.pickerSearch.addEventListener('input', async () => {
 
 function refreshEngineFields() {
   const e = ENGINES[dj.engine] || {};
-  const noKey = dj.engine === 'browser' || dj.engine === 'syntonie' || dj.engine === 'edge';
+  const noKey = dj.engine === 'browser' || dj.engine === 'syntonie' || dj.engine === 'gtranslate';
   el.djKey.placeholder = noKey ? 'Aucune clé nécessaire (100 % local)' : `Clé API ${e.label} (${e.keyHint}) — reste dans ton navigateur`;
   el.djKey.closest('.row').style.display = noKey ? 'none' : '';
   // lien direct vers la page de création de la clé du moteur choisi
@@ -568,7 +568,7 @@ async function refreshDjVoices() {
     return;
   }
   // voix statiques (openai/azure/deepgram/syntonie) : pas besoin de clé pour les lister
-  const staticVoices = ['openai', 'azure', 'deepgram', 'syntonie', 'edge'].includes(dj.engine);
+  const staticVoices = ['openai', 'azure', 'deepgram', 'syntonie', 'gtranslate'].includes(dj.engine);
   if (!dj.apiKey && !staticVoices) { setStatus(el.djStatus, `Colle d'abord ta clé ${ENGINES[dj.engine]?.label || dj.engine} pour lister les voix.`); return; }
   setStatus(el.djStatus, 'Chargement des voix…');
   try {
@@ -914,7 +914,7 @@ async function playCurrent(track, reasons) {
   isFirstTrack = false;
   djCounter++;
 
-  const voiceEngineOk = dj.engine === 'browser' || dj.engine === 'syntonie' || dj.engine === 'edge' || !!dj.apiKey;
+  const voiceEngineOk = dj.engine === 'browser' || dj.engine === 'syntonie' || dj.engine === 'gtranslate' || !!dj.apiKey;
   // voix locale : on ne bloque PAS la radio sur un téléchargement de 92 Mo —
   // si le modèle n'est pas encore en cache, on saute la voix ce coup-ci (la musique passe d'abord)
   let localReady = true;
@@ -1011,7 +1011,7 @@ function chooseDjText(ctx, prevCluster, curCluster, first) {
 // Préchauffe la prochaine réplique pendant la lecture du morceau en cours
 function prefetchNextDj() {
   if (!dj.enabled || !radio || !radio.queue?.length) return;
-  if (dj.engine === 'browser' || (dj.engine !== 'syntonie' && dj.engine !== 'edge' && !dj.apiKey)) return;
+  if (dj.engine === 'browser' || (dj.engine !== 'syntonie' && dj.engine !== 'gtranslate' && !dj.apiKey)) return;
   // voix locale : on ne déclenche jamais un téléchargement de ~92 Mo en plein morceau
   const gate = dj.engine === 'syntonie' ? dj.isLocalModelCached() : Promise.resolve(true);
   gate.then((ok) => {

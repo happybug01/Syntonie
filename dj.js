@@ -19,7 +19,7 @@ const DEFAULT_MODEL = 'eleven_multilingual_v2';
 // clé API côté client uniquement (jamais de secret serveur).
 // ============================================================
 export const ENGINES = {
-  edge:       { label: 'Edge TTS (Microsoft)', note: '☁️ cloud, GRATUIT, AUCUNE CLÉ — voix neuronales FR 🇫🇷 studio (recommandé, marche pour tout le monde)' },
+  gtranslate: { label: 'Google Translate TTS', note: '☁️ cloud, GRATUIT, AUCUNE CLÉ — voix FR 🇫🇷 (recommandé, marche pour tout le monde, lecture directe)' },
   elevenlabs: { label: 'ElevenLabs', keyHint: 'xi-…', note: '10 000 car./mois gratuits (compte free parfois bloqué)', jingles: true,
     keyUrl: 'https://elevenlabs.io/app/settings/api-keys', keyUrlLabel: 'Créer ma clé ElevenLabs' },
   google:     { label: 'Google Cloud TTS', keyHint: 'AIza…', note: '~1 000 000 car./mois gratuits — nécessite un projet avec FACTURATION activée (même pour le tier gratuit)',
@@ -45,11 +45,10 @@ const KOKORO_VOICES = ['ff_siwis', 'ef_dora', 'if_sara', 'pf_dora', 'jf_alpha', 
   .map(v => ({ id: v, name: v + ' · ' + (KOKORO_LANG[v.slice(0, 2)] || 'multi'), language: v.slice(0, 2) }));
 
 const STATIC_VOICES = {
-  // Edge TTS : voix neuronales Microsoft, FR en premier (gratuit, sans clé, via WebSocket)
-  edge: ['fr-FR-DeniseNeural', 'fr-FR-HenriNeural', 'fr-FR-VivienneNeural', 'fr-FR-RemyMultilingualNeural',
-    'fr-FR-AlainNeural', 'fr-FR-BrigitteNeural', 'fr-FR-CelesteNeural', 'fr-FR-JeromeNeural',
-    'en-US-AriaNeural', 'en-US-GuyNeural', 'en-GB-SoniaNeural']
-    .map(v => ({ id: v, name: v + (v.startsWith('fr-') ? ' · FR 🇫🇷' : ' · EN'), language: v.slice(0, 2) })),
+  // Google Translate TTS : la "voix" = code langue (tl=fr). FR par défaut. Sans clé, sans CORS
+  // -> on lit l'URL audio directement (pas de cache possible, mais le service est gratuit/illimité).
+  gtranslate: ['fr', 'en', 'en-GB', 'es', 'de', 'it', 'pt', 'ja', 'ko', 'zh-CN', 'ar', 'hi']
+    .map(v => ({ id: v, name: v + (v === 'fr' ? ' · FR 🇫🇷' : ''), language: v })),
   syntonie: KOKORO_VOICES,
   openai: ['nova', 'shimmer', 'alloy', 'ash', 'coral', 'echo', 'fable', 'onyx', 'sage'].map(v => ({ id: v, name: v + ' · multi (FR ok)', language: 'multi' })),
   azure: ['fr-FR-DeniseNeural', 'fr-FR-HenriNeural', 'fr-FR-AlainNeural', 'fr-FR-BrigitteNeural', 'fr-FR-CelesteNeural', 'fr-FR-JeromeNeural', 'fr-FR-RemyMultilingualNeural', 'fr-FR-VivienneNeural']
@@ -216,7 +215,7 @@ if (_voices.elevenlabs === DEFAULT_VOICE) _voices.elevenlabs = DEFAULT_VOICE_FR;
 
 export const dj = {
   enabled: localStorage.getItem('rp.dj.enabled') === '1',
-  engine: localStorage.getItem('rp.dj.engine') || 'edge', // clé de ENGINES — défaut = Edge TTS (cloud, sans clé, FR)
+  engine: localStorage.getItem('rp.dj.engine') || 'gtranslate', // clé de ENGINES — défaut = cloud sans clé, FR
   keys: _migrate('rp.dj.keys', 'rp.dj.key', null),          // { elevenlabs: 'xi-…', google: 'AIza…', … }
   voices: _voices,                                          // { moteur: voiceId }
   models: _migrate('rp.dj.models', 'rp.dj.model', DEFAULT_MODEL), // { moteur: modèle }
@@ -363,7 +362,8 @@ export const dj = {
     const eng = engineOverride || this.engine;
     if (eng === 'browser') throw new Error('Moteur navigateur : utiliser _speakBrowser.');
     const key = this.keys[eng];
-    if (eng !== 'syntonie' && eng !== 'edge' && !key) throw new Error('Clé API ' + (ENGINES[eng]?.label || eng) + ' manquante.');
+    if (eng !== 'syntonie' && eng !== 'gtranslate' && !key) throw new Error('Clé API ' + (ENGINES[eng]?.label || eng) + ' manquante.');
+    if (eng === 'gtranslate') return this._gttsUrl(text, voiceIdOverride || this.voices.gtranslate || 'fr'); // URL jouée directement
     let voice = voiceIdOverride || this.voices[eng] || (STATIC_VOICES[eng]?.[0]?.id) || '';
     if (eng === 'elevenlabs' && (!voice || voice === DEFAULT_VOICE)) voice = await this._frenchElevenLabsVoice(); // défaut = voix FR
     const model = this.models[eng] || (ENGINES[eng]?.model?.[1] || ENGINES[eng]?.model?.[0]) || DEFAULT_MODEL;
@@ -375,7 +375,6 @@ export const dj = {
     }
     // le moteur a besoin de SA clé : on passe par les setters temporaires
     const blob = await {
-      edge:       () => this._sayEdge(text, voice),
       elevenlabs: () => this._withEngine(eng, key, model, () => this._sayElevenLabs(text, voice)),
       openai:     () => this._withEngine(eng, key, model, () => this._sayOpenAI(text, voice)),
       google:     () => this._withEngine(eng, key, model, () => this._sayGoogle(text, voice)),
@@ -582,52 +581,15 @@ export const dj = {
     return floatToWavBlob(out.audio, out.sampling_rate || out.sampleRate || 24000);
   },
 
-  // ---------- Edge TTS (Microsoft) : cloud GRATUIT, AUCUNE CLÉ, voix neuronales FR ----------
-  // WebSocket vers speech.platform.bing.com (les WebSockets ne sont pas soumis au CORS).
-  // Sec-MS-GEC = SHA-256 base64 du nombre de ticks 100 ns (époque Windows) arrondi à 30 s + token public connu.
-  async _sayEdge(text, voice) {
-    const v = voice || 'fr-FR-DeniseNeural';
-    const hex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
-    const rid = hex(16), cid = hex(16);
-    const ticks = Math.floor((Date.now() / 1000 + 11644473600) * 1e7); // ticks 100 ns depuis l'époque Windows
-    const rounded = ticks - (ticks % 3000000); // arrondi à 30 s
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(rounded) + '6A5AA1D4EAFF4E9FB37E23D68491D6F4'));
-    const gec = btoa(String.fromCharCode(...new Uint8Array(digest)));
-    const url = 'wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1'
-      + '?TrustedClientToken=6A5AA1D4EAFF4E9FB37E23D68491D6F4'
-      + '&Sec-MS-GEC=' + encodeURIComponent(gec)
-      + '&Sec-MS-GEC-Version=1-131.0.3124.67&ConnectionId=' + cid;
-    const chunks = [];
-    let settled = false;
-    const ws = new WebSocket(url);
-    ws.binaryType = 'arraybuffer';
-    const p = new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { if (!settled) { settled = true; try { ws.close(); } catch { /* ignore */ } reject(new Error('Edge TTS : délai dépassé (15 s)')); } }, 15000);
-      ws.onopen = () => {
-        try {
-          ws.send(`X-RequestId:${rid}\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n${JSON.stringify({ context: { system: { name: 'SpeechSynthesizer', version: '1.18.2' } } })}`);
-          const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="fr-FR"><voice name="${v}">${escXml(text)}</voice></speak>`;
-          ws.send(`X-RequestId:${rid}\r\nContent-Type:application/ssml+xml\r\nX-TraceId:${rid}\r\nPath:ssml\r\n\r\n${ssml}`);
-        } catch (e) { if (!settled) { settled = true; clearTimeout(timer); reject(e); } }
-      };
-      ws.onmessage = (e) => {
-        if (typeof e.data === 'string') {
-          if (e.data.includes('Path:turn.end')) { if (!settled) { settled = true; clearTimeout(timer); try { ws.close(); } catch { /* ignore */ } resolve(); } }
-          else if (/Path:error|"code"\s*:\s*1\d{3}/.test(e.data)) { if (!settled) { settled = true; clearTimeout(timer); try { ws.close(); } catch { /* ignore */ } reject(new Error('Edge TTS a renvoyé une erreur : ' + e.data.slice(0, 120))); } }
-          return;
-        }
-        const buf = new Uint8Array(e.data);
-        if (buf.length < 2) return;
-        const hl = (buf[0] << 8) | buf[1]; // 2 octets = taille du header
-        const header = String.fromCharCode(...buf.slice(2, 2 + hl));
-        if (header.includes('Path:audio')) chunks.push(buf.slice(2 + hl));
-      };
-      ws.onerror = () => { if (!settled) { settled = true; clearTimeout(timer); reject(new Error('Edge TTS : connexion WebSocket refusée')); } };
-      ws.onclose = (ev) => { if (!settled) { settled = true; clearTimeout(timer); reject(new Error('Edge TTS : connexion fermée (' + ev.code + ')')); } };
-    });
-    await p;
-    if (!chunks.length) throw new Error('Edge TTS : aucune donnée audio reçue');
-    return new Blob(chunks, { type: 'audio/mpeg' });
+  // ---------- Google Translate TTS : cloud GRATUIT, AUCUNE CLÉ ----------
+  // translate.google.com ne renvoie PAS les headers CORS -> on ne peut pas lire les octets,
+  // mais la lecture <audio src=URL> ne passe pas par fetch : on renvoie l'URL directement.
+  // Service gratuit/illimité -> pas besoin de cache. "voice" = code langue (fr par défaut).
+  _gttsUrl(text, lang) {
+    const tl = String(lang || 'fr').slice(0, 5);
+    const q = String(text || '').slice(0, 180); // limite ~200 car. de l'endpoint
+    return 'https://translate.google.com/translate_tts?ie=UTF-8&tl=' + encodeURIComponent(tl)
+      + '&client=tw-ob&q=' + encodeURIComponent(q);
   },
 
   async _sayDeepgram(text, voice) {
@@ -726,7 +688,12 @@ export const dj = {
   async warm(text, voiceOverride) {
     const eng = voiceOverride?.engine || this.engine;
     if (eng === 'browser' || !text || this._quotaOut) return; // navigateur = déjà instantané
-    if (eng !== 'syntonie' && eng !== 'edge' && !this.keys[eng]) return;
+    if (eng === 'gtranslate') {
+      // pas de cache possible (pas de CORS) mais on préchauffe le cache HTTP du navigateur
+      try { const u = this._gttsUrl(text, voiceOverride?.voiceId || this.voices.gtranslate || 'fr'); await fetch(u, { mode: 'no-cors' }); } catch { /* ignore */ }
+      return;
+    }
+    if (eng !== 'syntonie' && !this.keys[eng]) return;
     try {
       await this.say(text, voiceOverride?.voiceId, eng); // say() met en cache (local + cloud)
       delete this._outEngines[eng];
@@ -759,21 +726,21 @@ export const dj = {
       return true;
     } catch (e) {
       // REPLI CLOUD TRANSPARENT : si le moteur choisi est indisponible (clé invalide, compte bloqué,
-      // quota épuisé…) et que ce n'est pas déjà Edge, on essaie Edge TTS (gratuit, sans clé, FR).
-      // Jamais de voix du navigateur en repli : seulement un autre moteur cloud, signalé clairement.
-      if (eng !== 'edge') {
+      // quota épuisé…) et que ce n'est pas déjà Google Translate TTS, on essaie ce moteur
+      // (gratuit, sans clé, FR). Jamais de voix du navigateur en repli : signalé clairement.
+      if (eng !== 'gtranslate') {
         try {
           const blob2 = await Promise.race([
-            this.say(text, voiceOverride?.voiceId, 'edge'),
+            this.say(text, voiceOverride?.voiceId, 'gtranslate'),
             new Promise((_, rej) => setTimeout(() => rej(new Error('délai dépassé')), 20000)),
           ]);
-          this._lastEngine = eng + ' → edge (repli)';
-          this._lastFallback = (ENGINES[eng]?.label || eng) + ' indisponible (' + e.message.slice(0, 80) + ') → voix Edge TTS utilisée 🔀';
+          this._lastEngine = eng + ' → gtranslate (repli)';
+          this._lastFallback = (ENGINES[eng]?.label || eng) + ' indisponible (' + e.message.slice(0, 80) + ') → voix Google Translate TTS utilisée 🔀';
           this._lastError = null;
           delete this._outEngines[eng];
           if (blob2 && playBlob) await playBlob(blob2);
           return true;
-        } catch (e2) { /* Edge aussi KO -> erreur ci-dessous */ }
+        } catch (e2) { /* repli aussi KO -> erreur ci-dessous */ }
       }
       // VRAI problème -> erreur affichée, AUCUNE substitution par la voix du navigateur
       this._outEngines[eng] = true;
