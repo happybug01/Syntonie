@@ -144,6 +144,21 @@ export const spotify = {
     return m;
   },
 
+  // ♥ Mes favoris Deezer (user/me/tracks, paginé) — compte connecté requis
+  async likedTracks(max = 500) {
+    const out = [];
+    let index = 0;
+    while (out.length < max) {
+      const r = await this.apiDz(`user/me/tracks?limit=100&index=${index}`);
+      const data = r.data || [];
+      data.forEach(t => out.push(this._normalize(t)));
+      if (!r.next || !data.length) break;
+      index += 100;
+    }
+    await this._attachGenres(out);
+    return out;
+  },
+
   async myPlaylists() {
     const out = [];
     let url = '/me/playlists?limit=50';
@@ -156,6 +171,21 @@ export const spotify = {
           cover: p.images?.[0]?.url || p.images?.[1]?.url || '',
           owner: p.owner?.display_name || '',
         });
+      }
+      url = r.next || null;
+    }
+    return out;
+  },
+
+  // ♥ Mes titres likés Spotify (/me/tracks, paginé)
+  async likedTracks(max = 500) {
+    const out = [];
+    let url = '/me/tracks?limit=50';
+    while (url && out.length < max) {
+      const r = await this.api(url);
+      for (const it of r.items || []) {
+        const t = it && it.track;
+        if (t && t.id) out.push(this._normalize(t));
       }
       url = r.next || null;
     }

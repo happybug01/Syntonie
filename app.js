@@ -159,11 +159,12 @@ $('#btn-spotify-connect').onclick = async () => {
 
 async function loadMyPlaylists() {
   const list = await spotify.myPlaylists();
-  setStatus(el.statusSpotify, `${list.length} playlists trouvées — choisis-en une 👇`);
-  showPicker('Spotify — coche une ou plusieurs playlists', list, { type: 'spotify', multi: true }, async (item) => {
+  const items = [{ id: '__liked__', name: '♥ Mes titres likés', count: '…', cover: '', owner: 'Spotify' }, ...list];
+  setStatus(el.statusSpotify, `${list.length} playlists trouvées — coche une ou plusieurs 👇`);
+  showPicker('Spotify — coche une ou plusieurs playlists', items, { type: 'spotify', multi: true }, async (item) => {
     setStatus(el.statusSpotify, `Analyse de « ${item.name} »…`);
-    const tracks = await spotify.playlistTracks(item.id);
-    startRadio(spotify, tracks, item.name);
+    const { name, tracks } = await tracksForItem(spotify, item);
+    startRadio(spotify, tracks, name, item.id === '__liked__' ? { kind: 'liked' } : {});
   }, (items) => launchRadios(spotify, items));
 }
 
@@ -235,7 +236,11 @@ el.btnDeezerConnect.onclick = async () => {
     setStatus(el.statusDeezer, 'Connecté ✔ chargement de tes playlists…');
     const list = await deezer.myPlaylists();
     // entrée Flow en haut de la liste : la radio perso officielle Deezer de l'utilisateur
-    const items = [{ id: '__flow__', name: '🌊 Flow — ta radio Deezer perso', count: '∞', cover: '', owner: 'deezer' }, ...list];
+    const items = [
+      { id: '__liked__', name: '♥ Mes favoris', count: '…', cover: '', owner: 'deezer' },
+      { id: '__flow__', name: '🌊 Flow — ta radio Deezer perso', count: '∞', cover: '', owner: 'deezer' },
+      ...list,
+    ];
     setStatus(el.statusDeezer, `${list.length} playlists trouvées — choisis-en une 👇`);
     showPicker('Deezer — coche une ou plusieurs playlists', items, { type: 'deezer', multi: true }, async (item) => {
       try {
@@ -246,9 +251,9 @@ el.btnDeezerConnect.onclick = async () => {
           startRadio(deezer, tracks, 'Flow Deezer', { name: stationNameFor('Flow Deezer', 'flow'), kind: 'flow' });
         } else {
           setStatus(el.statusDeezer, `Analyse de « ${item.name} »…`);
-          const { name, tracks } = await deezer.playlistTracks(item.id);
+          const { name, tracks } = await tracksForItem(deezer, item);
           if (!tracks.length) throw new Error('Playlist vide.');
-          startRadio(deezer, tracks, name);
+          startRadio(deezer, tracks, name, item.id === '__liked__' ? { kind: 'liked' } : {});
         }
       } catch (e) { setStatus(el.statusDeezer, e.message, true); }
     }, (items) => launchRadios(deezer, items));
@@ -687,6 +692,16 @@ function renderMyRadios() {
   section.classList.toggle('hidden', list.children.length === 0);
 }
 
+// morceaux d'un item du picker : playlist classique, ou ♥ titres likés de la plateforme
+async function tracksForItem(platformObj, item) {
+  if (item.id === '__liked__') {
+    if (platformObj.id === 'spotify') return { name: '♥ Titres likés Spotify', tracks: await spotify.likedTracks() };
+    if (platformObj.id === 'deezer') return { name: '♥ Favoris Deezer', tracks: await deezer.likedTracks() };
+  }
+  const r = await platformObj.playlistTracks(item.id);
+  return Array.isArray(r) ? { name: item.name, tracks: r } : r;
+}
+
 // ============================================================
 // CRÉATION EN MASSE : une radio par playlist cochée, chacune avec
 // son identité générée par l'analyse (nom, animateur, jingle…)
@@ -697,14 +712,17 @@ async function launchRadios(platformObj, items) {
   for (const [i, item] of items.entries()) {
     toast(`📻 ${i + 1}/${items.length} — analyse de « ${item.name} »…`);
     try {
-      const tracks = await platformObj.playlistTracks(item.id);
+      const { name, tracks } = await tracksForItem(platformObj, item);
       if (!tracks || !tracks.length) continue;
-      const identity = generateIdentity(item.name, buildProfile(tracks));
+      const prof = buildProfile(tracks);
+      const identity = item.id === '__liked__'
+        ? { name: stationNameFor(name || item.name, 'liked'), animator: generateIdentity(name || item.name, prof).animator }
+        : generateIdentity(name || item.name, prof);
       if (first) {
         first = false;
-        startRadio(platformObj, tracks, item.name, { name: identity.name, animator: identity.animator });
+        startRadio(platformObj, tracks, name || item.name, { name: identity.name, animator: identity.animator });
       } else {
-        saveRadio(platformObj, tracks, item.name, identity.name, identity.animator);
+        saveRadio(platformObj, tracks, name || item.name, identity.name, identity.animator);
       }
       created++;
     } catch (e) { console.warn('playlist « ' + item.name + ' »:', e.message); }
