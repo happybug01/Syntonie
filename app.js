@@ -4,7 +4,7 @@
 import { spotify, deezer, apple, youtube, soundcloud, amazon, qobuz, boomplay, tidal, parseImport, resolveList, DEMO_TRACKS, fmtTime } from './platforms.js';
 import { createRadio, STATIONS, buildProfile, generateIdentity } from './radio.js';
 import { Player } from './player.js';
-import { dj, PERSONAS, ENGINES } from './dj.js';
+import { dj, PERSONAS, ENGINES, LOCAL_MODELS } from './dj.js';
 import { account } from './account.js';
 
 const $ = (s) => document.querySelector(s);
@@ -36,6 +36,7 @@ const el = {
   djEngine: $('#dj-engine'), djJingles: $('#dj-jingles'), djCache: $('#dj-cache'), djQuota: $('#dj-quota'),
   djRegionRow: $('#dj-region-row'), djRegion: $('#dj-region'), djModelRow: $('#dj-model-row'),
   djKeyLink: $('#dj-key-link'),
+  djLocalModelRow: $('#dj-local-model-row'), djLocalModel: $('#dj-local-model'), djDownloadModel: $('#dj-download-model'),
   accModal: $('#modal-account'), accStatus: $('#acc-status'), accSync: $('#acc-sync'),
   accFirebaseNote: $('#acc-firebase-note'), btnAccount: $('#btn-account'),
 };
@@ -505,6 +506,18 @@ function refreshEngineFields() {
   if (e.region) el.djRegion.value = dj.azureRegion;
   // champ modèle : utile pour elevenlabs / openai / deepgram
   el.djModelRow.style.display = ['elevenlabs', 'openai', 'deepgram'].includes(dj.engine) ? '' : 'none';
+  // modèles IA locaux (Kokoro) : seulement pour le moteur syntonie
+  const isLocal = dj.engine === 'syntonie';
+  el.djLocalModelRow.classList.toggle('hidden', !isLocal);
+  if (isLocal) {
+    el.djLocalModel.innerHTML = '';
+    for (const [id, m] of Object.entries(LOCAL_MODELS)) {
+      const o = document.createElement('option');
+      o.value = id; o.textContent = m.label;
+      el.djLocalModel.appendChild(o);
+    }
+    el.djLocalModel.value = dj.localModel;
+  }
   el.djModel.placeholder = dj.engine === 'openai' ? 'tts-1-hd' : dj.engine === 'deepgram' ? 'aura-asteria-en' : 'eleven_multilingual_v2';
   el.djModel.value = dj.model;
   el.djKey.value = dj.apiKey;
@@ -599,6 +612,27 @@ window.addEventListener('rp-dj-status', (e) => {
 });
 el.djEngine.onchange = () => { dj.engine = el.djEngine.value; dj.save(); refreshEngineFields(); refreshDjVoices(); };
 el.djRegion.onchange = () => { dj.azureRegion = el.djRegion.value.trim() || 'westeurope'; dj.save(); };
+el.djLocalModel.onchange = () => {
+  dj.localModel = el.djLocalModel.value;
+  dj.resetLocalModel(); // rechargera le modèle choisi au prochain usage
+  dj.save();
+  setStatus(el.djStatus, `Modèle local « ${LOCAL_MODELS[dj.localModel].label} » sélectionné — clique sur ⬇️ Télécharger pour le précharger`);
+};
+el.djDownloadModel.onclick = async () => {
+  const b = el.djDownloadModel;
+  b.disabled = true;
+  try {
+    setStatus(el.djStatus, `⬇️ Téléchargement du modèle ${LOCAL_MODELS[dj.localModel].label}… 0%`);
+    await dj.downloadLocalModel((ratio, loaded, total) => {
+      const pct = Math.round(ratio * 100);
+      const mo = total ? ` (${(loaded / 1e6).toFixed(0)} / ${(total / 1e6).toFixed(0)} Mo)` : '';
+      setStatus(el.djStatus, `⬇️ Téléchargement… ${pct}%${mo}`);
+    });
+    setStatus(el.djStatus, `✅ Modèle ${LOCAL_MODELS[dj.localModel].size} téléchargé et mis en cache — la voix locale fonctionne même hors-ligne`);
+  } catch (e) {
+    setStatus(el.djStatus, '⚠️ ' + e.message, true);
+  } finally { b.disabled = false; }
+};
 el.djVoice.onchange = () => {
   if (dj.engine === 'browser') dj.sysVoice = el.djVoice.value;
   else dj.voiceId = el.djVoice.value;

@@ -47,6 +47,14 @@ const STATIC_VOICES = {
     .map(v => ({ id: v, name: v })),
 };
 
+// Modèles IA locaux Kokoro (taille mesurée sur Hugging Face) — du plus léger au plus lourd
+export const LOCAL_MODELS = {
+  'q8f16': { label: 'Léger · q8f16 (86 Mo)', file: 'model_q8f16.onnx', dtype: 'q8f16', size: '86 Mo' },
+  'q8':    { label: 'Standard · q8 (92 Mo)', file: 'model_quantized.onnx', dtype: 'q8', size: '92 Mo' },
+  'fp16':  { label: 'Lourd · fp16 (163 Mo)', file: 'model_fp16.onnx', dtype: 'fp16', size: '163 Mo' },
+  'fp32':  { label: 'Max · fp32 (325 Mo)', file: 'model.onnx', dtype: 'fp32', size: '325 Mo' },
+};
+
 const escXml = (s) => String(s ?? '').replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
 
 // Un animateur par radio — chaque radio a son caractère
@@ -196,6 +204,7 @@ export const dj = {
   voices: _migrate('rp.dj.voices', 'rp.dj.voice', DEFAULT_VOICE), // { moteur: voiceId }
   models: _migrate('rp.dj.models', 'rp.dj.model', DEFAULT_MODEL), // { moteur: modèle }
   azureRegion: localStorage.getItem('rp.dj.azureRegion') || 'westeurope',
+  localModel: localStorage.getItem('rp.dj.localModel') || 'q8', // modèle Kokoro local (syntonie)
   sysVoice: localStorage.getItem('rp.dj.sysvoice') || '',
   frequency: +(localStorage.getItem('rp.dj.freq') || 1),   // 1 = chaque morceau
   jingles: localStorage.getItem('rp.dj.jingles') !== '0',   // jingles IA activés par défaut
@@ -220,6 +229,7 @@ export const dj = {
     localStorage.setItem('rp.dj.voices', JSON.stringify(this.voices));
     localStorage.setItem('rp.dj.models', JSON.stringify(this.models));
     localStorage.setItem('rp.dj.azureRegion', this.azureRegion);
+    localStorage.setItem('rp.dj.localModel', this.localModel);
     localStorage.setItem('rp.dj.sysvoice', this.sysVoice);
     localStorage.setItem('rp.dj.freq', String(this.frequency));
     localStorage.setItem('rp.dj.jingles', this.jingles ? '1' : '0');
@@ -415,13 +425,42 @@ export const dj = {
     this._kokoroP = (async () => {
       try { window.dispatchEvent(new CustomEvent('rp-dj-status', { detail: '⏳ Téléchargement de la voix IA Syntonie (~90 Mo, une seule fois)…' })); } catch { /* ignore */ }
       const { KokoroTTS } = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.min.js');
-      const tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', { dtype: 'q8', device: 'wasm' });
+      const tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', { dtype: this.localModel || 'q8', device: 'wasm' });
       this._kokoroReady = tts;
       try { window.dispatchEvent(new CustomEvent('rp-dj-status', { detail: '🧠 Voix IA Syntonie prête (100 % locale)' })); } catch { /* ignore */ }
       return tts;
     })();
     return this._kokoroP;
   },
+
+  // Télécharge le modèle local choisi (1re fois) avec progression, et le met
+  // dans le Cache API "transformers-cache" utilisé par kokoro-js -> ensuite hors-ligne.
+  async downloadLocalModel(onProgress) {
+    const m = LOCAL_MODELS[this.localModel] || LOCAL_MODELS.q8;
+    const url = `https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/${m.file}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const total = +res.headers.get('content-length') || 0;
+    const reader = res.body.getReader();
+    const chunks = [];
+    let loaded = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value); loaded += value.length;
+      onProgress?.(total ? loaded / total : 0, loaded, total);
+    }
+    const blob = new Blob(chunks);
+    try {
+      const cache = await caches.open('transformers-cache');
+      await cache.put(url, new Response(blob));
+    } catch { /* le cache HTTP fera le reste */ }
+    onProgress?.(1, loaded, total);
+    return loaded;
+  },
+
+  // change de modèle local -> on jette le modèle chargé pour recharger le bon
+  resetLocalModel() { this._kokoroReady = null; this._kokoroP = null; },
 
   async _saySyntonie(text, voice) {
     const tts = await this._kokoro();
