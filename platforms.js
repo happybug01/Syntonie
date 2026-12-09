@@ -687,7 +687,7 @@ function cleanYTitle(t) {
 
 export const youtube = {
   id: 'youtube',
-  label: 'YouTube Music',
+  label: 'YouTube · YouTube Music',
 
   // extrait tous les IDs vidéo d'un texte collé (watch?v=, youtu.be, shorts, embed, music.youtube)
   extractIds(input) {
@@ -710,7 +710,7 @@ export const youtube = {
   async tracksFromInput(input, onProgress) {
     const ids = this.extractIds(input);
     if (this.hasPlaylistLink(input) && !ids.length) {
-      throw new Error('YouTube bloque la lecture des playlists sans clé API. Colle plutôt les liens des vidéos une par une (ou importe un fichier CSV exporté via SongShift).');
+      throw new Error('YouTube bloque la lecture des playlists entières sans clé API (flux RSS supprimé). Astuce : ouvre chaque vidéo de la playlist et colle ses liens ici (l\'ID vidéo d\'un lien « watch?v=…&list=… » est extrait automatiquement), ou exporte la playlist en CSV (SongShift) et importe le fichier.');
     }
     if (!ids.length) {
       // pas de lien vidéo : tente de traiter le texte comme une liste « Artiste — Titre »

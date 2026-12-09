@@ -80,7 +80,7 @@ L'app est un **site web installable (PWA)** : manifest + service worker + icône
 | **Spotify** | Bouton « Se connecter » + Client ID (gratuit, 2 min) | **Intégrale** si compte Premium (Web Playback SDK), sinon extraits 30 s |
 | **Deezer** | Lien de playlist publique **ou** bouton « Se connecter avec Deezer » | Extraits 30 s ; **intégrale si compte Deezer Premium** (SDK officiel) |
 | **Apple Music** | Lien **morceau / album / artiste** (`music.apple.com/fr/song|album|artist/…/ID`) ou liste « Artiste — Titre » | Extraits 30 s via iTunes (lookup par ID) |
-| **YouTube Music** | Un ou plusieurs liens vidéo (`watch?v=`, `youtu.be`, `music.youtube.com`) ou liste « Artiste — Titre » | Titre via oEmbed YouTube (CORS ok) → extrait 30 s via Deezer/iTunes |
+| **YouTube · YouTube Music** | Un ou plusieurs liens vidéo (`watch?v=`, `youtu.be`, `music.youtube.com`, `/shorts/`) ou liste « Artiste — Titre » | Titre via oEmbed YouTube (CORS ok, zéro config) → extrait 30 s via Deezer/iTunes. Playlists entières : bloquées sans clé API YouTube (RSS supprimé) → colle les liens vidéo (l'ID d'un lien `watch?v=…&list=…` est extrait auto) ou importe un CSV |
 | **SoundCloud** | Liens de morceaux (`soundcloud.com/artiste/titre`), sets (`/sets/…`, best-effort) ou liste collée | Titre via oEmbed SoundCloud (CORS `*`) → extrait 30 s via Deezer/iTunes |
 | **Amazon Music** | Liste « Artiste — Titre » copiée depuis l'app (pas d'API publique) ou fichier | Extraits 30 s via Deezer/iTunes |
 | **Boomplay · TIDAL · Qobuz** | Lien **Qobuz** album/artiste (le slug du lien est lu) ou liste « Artiste — Titre » | Lien Qobuz → album/artiste retrouvé via Deezer ; extraits 30 s via Deezer/iTunes |
