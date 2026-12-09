@@ -80,6 +80,10 @@ Ce que l'APK fait **en plus** du site :
 
 Installation : télécharge l'APK, ouvre-le, autorise « Installer des applications inconnues » pour ton navigateur/fichiers. Aucune store, aucun compte Play requis.
 
+### 🔄 Mise à jour intégrée à l'APK
+
+L'app vérifie elle-même les nouvelles versions (release GitHub `apk`, fichier `version.json`) dans **🎙️ Antenne → Mise à jour** : version actuelle affichée, bouton « Vérifier », puis téléchargement avec **% / Mo téléchargés / Mo total / Mo restants / Mo/s**, vérification **SHA-256** du fichier, installation via **PackageInstaller** (fenêtre de confirmation système, aucune permission spéciale, **fonctionne dès Android 9 / API 28**), et **suppression automatique de l'ancien APK** une fois la nouvelle version installée et vérifiée (aucun fichier ne s'accumule).
+
 Sources natives : `android/` (AGP 8.7.3, Kotlin, Media3 ExoPlayer). Build local : `cd android && ./gradlew :app:assembleDebug`.
 
 ## 🔌 Les 4 façons de se connecter

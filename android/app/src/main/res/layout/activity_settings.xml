@@ -15,5 +15,13 @@
   <Button android:id="@+id/btnTest" android:text="🔊 Tester la voix" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp"/>
   <TextView android:id="@+id/setStatus" android:textColor="@color/green" android:textSize="13sp" android:layout_marginTop="10dp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
   <Button android:id="@+id/btnSave" android:text="💾 Enregistrer" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp"/>
+
+  <TextView android:text="🔄 Mise à jour de l'application" android:textStyle="bold" android:textSize="19sp" android:layout_marginTop="26dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+  <TextView android:id="@+id/updateVersion" android:textColor="@color/muted" android:textSize="13sp" android:layout_marginTop="4dp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+  <Button android:id="@+id/btnCheckUpdate" android:text="🔎 Vérifier les mises à jour" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"/>
+  <TextView android:id="@+id/updateStatus" android:textColor="@color/green" android:textSize="13sp" android:layout_marginTop="8dp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+  <ProgressBar android:id="@+id/updateProgress" style="?android:attr/progressBarStyleHorizontal" android:max="100" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"/>
+  <TextView android:id="@+id/updateProgressText" android:textColor="@color/muted" android:textSize="12sp" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+  <Button android:id="@+id/btnDownloadUpdate" android:text="⬇ Télécharger et installer la mise à jour" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"/>
 </LinearLayout>
 </ScrollView>

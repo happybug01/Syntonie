@@ -52,5 +52,15 @@
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/now_playing_widget_info"/>
     </receiver>
+
+    <!-- résultats d'installation PackageInstaller + nettoyage après remplacement de l'app -->
+    <receiver android:name=".InstallReceiver" android:exported="false">
+      <intent-filter>
+        <action android:name="com.syntonie.INSTALL_RESULT"/>
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+      </intent-filter>
+    </receiver>
   </application>
 </manifest>

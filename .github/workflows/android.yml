@@ -36,12 +36,20 @@ jobs:
         working-directory: android
         run: gradle :app:assembleDebug --no-daemon
 
-      - name: Publier l'APK dans la release « apk »
+      - name: Publier l'APK + version.json dans la release « apk »
         working-directory: android
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk Syntonie.apk
-          gh release view apk >/dev/null 2>&1 || gh release create apk --title "📱 Syntonie APK" --notes "Build automatique de l'app Android native (debug signé). Installe en autorisant les applications inconnues."
-          gh release upload apk Syntonie.apk --clobber
+          VC=$(grep -oE 'versionCode +[0-9]+' app/build.gradle | grep -oE '[0-9]+')
+          VN=$(grep -oE 'versionName +"[^"]+"' app/build.gradle | sed -E 's/.*"([^"]+)".*/\1/')
+          SIZE=$(stat -c%s Syntonie.apk)
+          SHA=$(sha256sum Syntonie.apk | cut -d' ' -f1)
+          cat > version.json <<EOF
+          {"versionCode": $VC, "versionName": "$VN", "size": $SIZE, "sha256": "$SHA", "minSdk": 24, "url": "https://github.com/${{ github.repository }}/releases/download/apk/Syntonie.apk"}
+          EOF
+          gh release view apk >/dev/null 2>&1 || gh release create apk --title "📱 Syntonie APK" --notes "Build automatique de l'app Android native (debug signé, mise à jour in-app intégrée). Compatible Android 9+."
+          gh release upload apk Syntonie.apk version.json --clobber
           echo "APK publié : https://github.com/${{ github.repository }}/releases/latest/download/Syntonie.apk"
+          echo "version.json : v$VN (code $VC, $SIZE octets)"
