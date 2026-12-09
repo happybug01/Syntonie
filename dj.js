@@ -29,15 +29,19 @@ export const ENGINES = {
     keyUrl: 'https://platform.openai.com/api-keys', keyUrlLabel: 'Créer ma clé OpenAI' },
   deepgram:   { label: 'Deepgram Aura', keyHint: 'clé Deepgram', note: '200 $ de crédit offert (voix Aura = anglais uniquement)',
     keyUrl: 'https://console.deepgram.com/', keyUrlLabel: 'Créer ma clé Deepgram' },
-  syntonie:   { label: 'Voix Syntonie (IA locale)', note: 'gratuit, sans clé, 100 % local — modèle ~90 Mo téléchargé une fois (Kokoro/KokoroJS, voix FR ff_siwis)' },
+  syntonie:   { label: 'Voix Syntonie (IA locale)', note: 'gratuit, sans clé, 100 % local — voix 🇫🇷 FR (ff_siwis) + multilingue, modèle téléchargé une seule fois' },
   browser:    { label: 'Voix du navigateur', note: 'gratuit, sans clé, 100 % local' },
 };
 
-// voix Kokoro disponibles (FR en premier) — chargées à la demande depuis Hugging Face (CORS *)
-// Kokoro-82M n'a qu'une seule voix française (ff_siwis) : c'est la voix par défaut.
-const KOKORO_LANG = { af: 'en-US 🇺🇸', am: 'en-US 🇺🇸', bf: 'en-GB 🇬🇧', ef: 'es-ES 🇪🇸', ff: 'fr-FR 🇫🇷', hf: 'hi-IN 🇮🇳', if: 'it-IT 🇮🇹', jf: 'ja-JP 🇯🇵', pf: 'pt-BR 🇧🇷', zf: 'zh-CN 🇨🇳' };
-const KOKORO_VOICES = ['ff_siwis', 'af_heart', 'af_bella', 'am_adam', 'am_echo', 'bf_emma', 'ef_dora', 'jf_alpha', 'jf_gongitsune', 'pf_dora']
-  .map(v => ({ id: v, name: v + ' · ' + (KOKORO_LANG[v.slice(0, 2)] || 'multi'), language: v.startsWith('ff_') ? 'fr' : v.slice(0, 2) }));
+// voix Kokoro disponibles — le dépôt HF embarque les voix de TOUTES les langues
+// (kokoro-js ne les liste pas, mais on passe par generate_from_ids + phonémiseur espeak
+//  avec la bonne langue, donc ff_siwis 🇫🇷 et consorts fonctionnent).
+const KOKORO_ESPEAK = { af: 'en-us', am: 'en-us', bf: 'en-gb', bm: 'en-gb', ef: 'es', em: 'es', ff: 'fr-fr', hf: 'hi', hm: 'hi', if: 'it', im: 'it', jf: 'ja', jm: 'ja', pf: 'pt-br', pm: 'pt-br', zf: 'cmn', zm: 'cmn' };
+const KOKORO_LANG = { af: '🇺🇸 en-US', am: '🇺🇸 en-US', bf: '🇬🇧 en-GB', bm: '🇬🇧 en-GB', ef: '🇪🇸 es', em: '🇪🇸 es', ff: '🇫🇷 fr-FR', hf: '🇮🇳 hi', hm: '🇮🇳 hi', if: '🇮🇹 it', im: '🇮🇹 it', jf: '🇯🇵 ja', jm: '🇯🇵 ja', pf: '🇧🇷 pt-BR', pm: '🇧🇷 pt-BR', zf: '🇨🇳 zh', zm: '🇨🇳 zh' };
+// FR en premier (voix par défaut), puis autres langues, puis anglais
+const KOKORO_VOICES = ['ff_siwis', 'ef_dora', 'if_sara', 'pf_dora', 'jf_alpha', 'hf_alpha', 'zf_xiaoxiao',
+  'af_heart', 'af_bella', 'am_adam', 'am_echo', 'bf_emma', 'bf_alice', 'bm_george', 'bm_lewis']
+  .map(v => ({ id: v, name: v + ' · ' + (KOKORO_LANG[v.slice(0, 2)] || 'multi'), language: v.slice(0, 2) }));
 
 const STATIC_VOICES = {
   syntonie: KOKORO_VOICES,
@@ -52,10 +56,10 @@ const STATIC_VOICES = {
 
 // Modèles IA locaux Kokoro (taille mesurée sur Hugging Face) — du plus léger au plus lourd
 export const LOCAL_MODELS = {
-  'q8f16': { label: 'Léger · q8f16 (86 Mo)', file: 'model_q8f16.onnx', dtype: 'q8f16', size: '86 Mo' },
-  'q8':    { label: 'Standard · q8 (92 Mo)', file: 'model_quantized.onnx', dtype: 'q8', size: '92 Mo' },
-  'fp16':  { label: 'Lourd · fp16 (163 Mo)', file: 'model_fp16.onnx', dtype: 'fp16', size: '163 Mo' },
-  'fp32':  { label: 'Max · fp32 (325 Mo)', file: 'model.onnx', dtype: 'fp32', size: '325 Mo' },
+  'q8f16': { label: '⚡ Léger · 86 Mo', desc: 'le plus rapide, idéal sur téléphone — qualité très proche du standard', file: 'model_q8f16.onnx', dtype: 'q8f16', size: '86 Mo' },
+  'q8':    { label: '⭐ Recommandé · 92 Mo', desc: 'meilleur compromis qualité / vitesse / taille — choisi par défaut', file: 'model_quantized.onnx', dtype: 'q8', size: '92 Mo' },
+  'fp16':  { label: '🎯 Précis · 163 Mo', desc: 'voix plus nette et plus stable, un peu plus lent', file: 'model_fp16.onnx', dtype: 'fp16', size: '163 Mo' },
+  'fp32':  { label: '🔬 Maximum · 325 Mo', desc: 'qualité brute maximale — lent sur mobile, plutôt pour PC', file: 'model.onnx', dtype: 'fp32', size: '325 Mo' },
 };
 
 const escXml = (s) => String(s ?? '').replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
@@ -499,15 +503,66 @@ export const dj = {
       await cache.put(url, new Response(blob));
     } catch { /* le cache HTTP fera le reste */ }
     onProgress?.({ ratio: 1, loaded, total, speed: loaded / Math.max(0.001, (Date.now() - t0) / 1000), elapsed: (Date.now() - t0) / 1000 });
+    // préchauffe aussi le phonémiseur espeak-ng (18 Mo) dans le cache HTTP du navigateur
+    try {
+      const b = 'https://cdn.jsdelivr.net/npm/espeak-ng@1.0.2/dist/';
+      await Promise.all([fetch(b + 'espeak-ng.js'), fetch(b + 'espeak-ng.wasm')]);
+    } catch { /* le premier usage le téléchargera */ }
     return loaded;
   },
 
   // change de modèle local -> on jette le modèle chargé pour recharger le bon
   resetLocalModel() { this._kokoroReady = null; this._kokoroP = null; },
 
+  // ---------- phonémiseur espeak-ng WASM (npm espeak-ng@1.0.2, voix FR incluses) ----------
+  // kokoro-js 1.2.1 ne phonémise qu'en anglais : on phonémise nous-mêmes (espeak-ng,
+  // bonne langue selon le préfixe de la voix) puis on appelle generate_from_ids du modèle.
+  async _espeak() {
+    if (this._espeakInst) return this._espeakInst;
+    if (this._espeakP) return this._espeakP;
+    const ESPEAK_BASE = 'https://cdn.jsdelivr.net/npm/espeak-ng@1.0.2/dist/';
+    this._espeakP = (async () => {
+      try { window.dispatchEvent(new CustomEvent('rp-dj-status', { detail: '⏳ Chargement du phonémiseur local espeak-ng (18 Mo, une seule fois)…' })); } catch { /* ignore */ }
+      const mod = await import(ESPEAK_BASE + 'espeak-ng.js');
+      const inst = await mod.default({
+        locateFile: (f) => ESPEAK_BASE + f,
+        arguments: ['-q', '-b=1'],
+        print: () => {}, printErr: () => {},
+      });
+      this._espeakInst = inst;
+      return inst;
+    })();
+    return this._espeakP;
+  },
+
+  async _phonemizeIpa(text, lang) {
+    let inst;
+    try { inst = await this._espeak(); } catch (e) { throw new Error('Phonémiseur local indisponible : ' + e.message); }
+    try {
+      inst.callMain(['-q', '-b=1', '--ipa=3', '--sep=', '--phonout', 'out.phon', '-v', lang, String(text)]);
+      const ipa = inst.FS.readFile('out.phon', { encoding: 'utf8' });
+      try { inst.FS.unlink('out.phon'); } catch { /* ignore */ }
+      return ipa.replace(/\s*\n\s*/g, ' ').trim();
+    } catch (e) {
+      this._espeakInst = null; this._espeakP = null; // instance cassée -> on la recrée au prochain appel
+      throw e;
+    }
+  },
+
   async _saySyntonie(text, voice) {
     const tts = await this._kokoro();
-    const out = await tts.generate(text, { voice: voice || 'ff_siwis' });
+    const v = voice || 'ff_siwis';
+    const lang = KOKORO_ESPEAK[v.slice(0, 2)] || 'en-us';
+    // 1) phonemes IPA dans la bonne langue (espeak-ng local)
+    let ipa = await this._phonemizeIpa(text, lang);
+    // 2) nettoyage IPA façon kokoro (les "r→ɹ" etc. seulement pour l'anglais)
+    ipa = ipa.replace(/kəkˈoːɹoʊ/g, 'kˈoʊkəɹoʊ').replace(/kəkˈɔːɹəʊ/g, 'kˈəʊkəɹəʊ')
+      .replace(/ʲ/g, 'j').replace(/x/g, 'k').replace(/ɬ/g, 'l')
+      .replace(/ z(?=[;:,.!?¡¿—…"«»“” ]|$)/g, 'z');
+    if (lang.startsWith('en')) ipa = ipa.replace(/r/g, 'ɹ');
+    // 3) tokenize + inférence kokoro avec la voix demandée (ff_siwis.bin existe sur HF)
+    const { input_ids } = tts.tokenizer(ipa, { truncation: true });
+    const out = await tts.generate_from_ids(input_ids, { voice: v, speed: 1 });
     // out.audio = Float32Array PCM, out.sampleRate (24000)
     return floatToWavBlob(out.audio, out.sampleRate || 24000);
   },

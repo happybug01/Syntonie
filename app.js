@@ -36,7 +36,7 @@ const el = {
   djEngine: $('#dj-engine'), djJingles: $('#dj-jingles'), djCache: $('#dj-cache'), djQuota: $('#dj-quota'),
   djRegionRow: $('#dj-region-row'), djRegion: $('#dj-region'), djModelRow: $('#dj-model-row'),
   djKeyLink: $('#dj-key-link'),
-  djLocalModelRow: $('#dj-local-model-row'), djLocalModel: $('#dj-local-model'), djDownloadModel: $('#dj-download-model'),
+  djLocalModelRow: $('#dj-local-model-row'), djLocalModel: $('#dj-local-model'), djDownloadModel: $('#dj-download-model'), djLocalModelDesc: $('#dj-local-model-desc'),
   accModal: $('#modal-account'), accStatus: $('#acc-status'), accSync: $('#acc-sync'),
   accFirebaseNote: $('#acc-firebase-note'), btnAccount: $('#btn-account'),
 };
@@ -509,6 +509,7 @@ function refreshEngineFields() {
   // modèles IA locaux (Kokoro) : seulement pour le moteur syntonie
   const isLocal = dj.engine === 'syntonie';
   el.djLocalModelRow.classList.toggle('hidden', !isLocal);
+  el.djLocalModelDesc.classList.toggle('hidden', !isLocal);
   if (isLocal) {
     el.djLocalModel.innerHTML = '';
     for (const [id, m] of Object.entries(LOCAL_MODELS)) {
@@ -517,6 +518,7 @@ function refreshEngineFields() {
       el.djLocalModel.appendChild(o);
     }
     el.djLocalModel.value = dj.localModel;
+    el.djLocalModelDesc.textContent = 'ℹ️ ' + (LOCAL_MODELS[dj.localModel]?.desc || '') + ' — voix 🇫🇷 française (ff_siwis) incluse, 100 % hors-ligne ensuite.';
   }
   el.djModel.placeholder = dj.engine === 'openai' ? 'tts-1-hd' : dj.engine === 'deepgram' ? 'aura-asteria-en' : 'eleven_multilingual_v2';
   el.djModel.value = dj.model;
@@ -616,6 +618,7 @@ el.djLocalModel.onchange = () => {
   dj.localModel = el.djLocalModel.value;
   dj.resetLocalModel(); // rechargera le modèle choisi au prochain usage
   dj.save();
+  el.djLocalModelDesc.textContent = 'ℹ️ ' + (LOCAL_MODELS[dj.localModel]?.desc || '');
   setStatus(el.djStatus, `Modèle local « ${LOCAL_MODELS[dj.localModel].label} » sélectionné — clique sur ⬇️ Télécharger pour le précharger`);
 };
 el.djDownloadModel.onclick = async () => {
