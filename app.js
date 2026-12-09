@@ -454,6 +454,7 @@ function openDjModal() {
   // affiche le quota ElevenLabs restant (tier gratuit : 10 000 caractères/mois)
   el.djQuota.textContent = dj.apiKey ? 'Quota…' : '';
   dj.quota().then(q => {
+    if (dj._quotaOut) { el.djQuota.textContent = '🔋 Compte ElevenLabs bloqué/désactivé → voix du navigateur + jingles locaux (100 % gratuit)'; el.djQuota.classList.add('error'); return; }
     if (!q) { el.djQuota.textContent = dj.apiKey ? 'Quota indisponible (clé invalide ?)' : ''; return; }
     const reset = q.nextReset ? ' · reset le ' + q.nextReset.toLocaleDateString('fr-FR') : '';
     el.djQuota.textContent = q.limit
@@ -670,10 +671,11 @@ async function startRadio(platformObj, tracks, label, opts = {}) {
   renderStations();
   renderProfile();
   toast('📻 Ta radio est prête !');
-  // pré-check quota : si le tier gratuit est épuisé, on passe en voix navigateur gratuite
+  // pré-check quota : tier épuisé OU compte bloqué -> voix du navigateur gratuite pour la session
   if (dj.engine === 'elevenlabs' && dj.apiKey && dj.enabled) {
     dj.quota().then(q => {
-      if (dj.quotaExhausted(q)) { dj._quotaOut = true; toast('🔋 Quota ElevenLabs atteint → voix du navigateur (gratuit) pour cette session'); }
+      if (dj._quotaOut) toast('🔋 ElevenLabs indisponible sur ce compte (quota ou compte désactivé) → voix du navigateur gratuite + jingles locaux pour cette session');
+      else if (dj.quotaExhausted(q)) { dj._quotaOut = true; toast('🔋 Quota ElevenLabs atteint → voix du navigateur (gratuit) pour cette session'); }
     }).catch(() => {});
   }
   await radio.start();
@@ -732,9 +734,9 @@ async function playCurrent(track, reasons) {
         artist: track.artist, title: track.title, reasons: reasons || [],
       };
       let seg = chooseSegment(first);
-      // 1) jingle IA (ElevenLabs Sound Generation), mis en cache
+      // 1) jingle IA (ElevenLabs Sound Generation, mis en cache) — repli : jingle 100 % local WebAudio
       if (seg === 'jingle' || seg === 'both') {
-        const jb = await dj.jingle(currentRadioName, radio?.profile.topGenre);
+        const jb = await dj.jingle(currentRadioName, radio?.profile.topGenre) || await dj.synthJingle(currentRadioName);
         if (jb) {
           if (my !== playToken) return;
           el.djLive.textContent = '🎶';

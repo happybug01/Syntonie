@@ -73,6 +73,22 @@ async function cloudSet(key, b64) {
   } catch { /* offline : le cache local suffit */ }
 }
 
+// encode un AudioBuffer en Blob WAV 16 bits (pour le jingle local)
+function bufferToWavBlob(buf) {
+  const sr = buf.sampleRate, len = buf.length;
+  const data = buf.getChannelData(0);
+  const b = new ArrayBuffer(44 + len * 2);
+  const v = new DataView(b);
+  const wstr = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  wstr(0, 'RIFF'); v.setUint32(4, 36 + len * 2, true); wstr(8, 'WAVE');
+  wstr(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  wstr(36, 'data'); v.setUint32(40, len * 2, true);
+  let o = 44;
+  for (let i = 0; i < len; i++, o += 2) v.setInt16(o, Math.max(-1, Math.min(1, data[i])) * 0x7fff, true);
+  return new Blob([b], { type: 'audio/wav' });
+}
+
 const b64ToBlob = (b64, mime = 'audio/mpeg') => {
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
@@ -116,6 +132,8 @@ export const dj = {
     if (!this.apiKey) return null;
     try {
       const r = await fetch(API + '/user/subscription', { headers: { 'xi-api-key': this.apiKey } });
+      // compte désactivé/bloqué (401/403) ou quota 429 -> on bascule en voix navigateur pour la session
+      if (r.status === 401 || r.status === 403 || r.status === 429) { this._quotaOut = true; return null; }
       if (!r.ok) return null;
       const j = await r.json();
       return {
@@ -213,6 +231,40 @@ export const dj = {
     } catch { return null; }
   },
 
+  // ---------- jingle 100 % local (WebAudio) — aucun quota consommé ----------
+  // Repli quand Sound Generation est indisponible (compte free bloqué, etc.)
+  async synthJingle(radioName) {
+    try {
+      const sr = 22050, dur = 3.2;
+      const ctx = new OfflineAudioContext(1, Math.ceil(sr * dur), sr);
+      const master = ctx.createGain(); master.gain.value = 0.5; master.connect(ctx.destination);
+      // arpège "radio imaging" : do mi sol ré…
+      const notes = [261.63, 329.63, 392.0, 587.33, 523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((f, i) => {
+        const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f;
+        const flt = ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 2400;
+        const g = ctx.createGain();
+        const t0 = i * 0.18;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.11, t0 + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.5);
+        o.connect(flt); flt.connect(g); g.connect(master);
+        o.start(t0); o.stop(t0 + 0.55);
+      });
+      // sweep final façon « hit radio »
+      const o2 = ctx.createOscillator(); o2.type = 'square';
+      o2.frequency.setValueAtTime(1200, dur - 0.7);
+      o2.frequency.exponentialRampToValueAtTime(320, dur - 0.1);
+      const g2 = ctx.createGain();
+      g2.gain.setValueAtTime(0.0001, dur - 0.7);
+      g2.gain.exponentialRampToValueAtTime(0.22, dur - 0.62);
+      g2.gain.exponentialRampToValueAtTime(0.0001, dur - 0.05);
+      o2.connect(g2); g2.connect(master); o2.start(dur - 0.7); o2.stop(dur - 0.05);
+      const buf = await ctx.startRendering();
+      return bufferToWavBlob(buf);
+    } catch { return null; }
+  },
+
   // ---------- parole unifiée (avec bascule gratuite si quota épuisé) ----------
   async speak(text, playBlob, voiceOverride) {
     const eng = voiceOverride?.engine || this.engine;
@@ -222,12 +274,11 @@ export const dj = {
       if (blob && playBlob) await playBlob(blob);
       return true;
     } catch (e) {
-      if (/quota|limit|insufficient|429|exhausted/i.test(e.message)) {
-        this._quotaOut = true; // pour toute la session : voix du navigateur (gratuit)
-        console.warn('Quota ElevenLabs atteint -> voix du navigateur utilisée pour la session');
-        return this._speakBrowser(text, voiceOverride?.sysVoice);
-      }
-      throw e;
+      // toute erreur ElevenLabs (quota, compte bloqué « unusual activity », réseau…)
+      // -> bascule gratuite pour toute la session, la radio ne reste jamais sans voix
+      this._quotaOut = true;
+      console.warn('ElevenLabs indisponible (' + e.message + ') -> voix du navigateur pour la session');
+      return this._speakBrowser(text, voiceOverride?.sysVoice);
     }
   },
 
