@@ -93,7 +93,7 @@ body::after {
 .btn {
   font: inherit; font-weight: 600; font-size: 0.9rem; color: var(--text);
   background: var(--surface-2); border: 1px solid var(--border);
-  padding: 11px 18px; border-radius: 12px; cursor: pointer;
+  padding: 11px 18px; border-radius: 12px; cursor: pointer; text-decoration: none; display: inline-block;
   transition: transform 0.18s, background 0.18s, border-color 0.18s, box-shadow 0.18s, filter 0.18s;
 }
 .btn:hover { transform: translateY(-1px); border-color: rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.1); }
@@ -177,6 +177,9 @@ input[type='range']::-moz-range-thumb {
 .plogo.amazon    { background: linear-gradient(135deg, #00a8e1, #146eb4); }
 .plogo.more      { background: linear-gradient(135deg, #6366f1, #0ea5e9); }
 .plogo.demo    { background: var(--grad); box-shadow: 0 6px 18px rgba(139, 124, 246, 0.4); }
+.plogo.apk     { background: linear-gradient(135deg, #3ddc84, #1a9e57); box-shadow: 0 6px 18px rgba(61, 220, 132, 0.35); }
+.apk-card { grid-column: 1 / -1; border: 1px solid rgba(61, 220, 132, 0.35); background: linear-gradient(160deg, rgba(61, 220, 132, 0.07), var(--surface)); }
+.apk-card .card-actions { flex-wrap: wrap; align-items: center; gap: 10px; }
 .card h2 { font-size: 1.05rem; font-weight: 600; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .badge {
   font-size: 0.62rem; font-weight: 600; letter-spacing: 0.02em;

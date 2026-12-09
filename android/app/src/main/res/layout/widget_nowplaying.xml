@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="horizontal" android:padding="12dp" android:background="@drawable/card_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical">
+  <ImageView android:id="@+id/wArt" android:layout_width="56dp" android:layout_height="56dp" android:scaleType="centerCrop" android:background="@drawable/card_bg"/>
+  <LinearLayout android:orientation="vertical" android:layout_marginStart="10dp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content">
+    <TextView android:id="@+id/wTitle" android:text="Syntonie" android:textStyle="bold" android:textSize="14sp" android:singleLine="true" android:ellipsize="end" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/wArtist" android:text="ta radio perso" android:textColor="@color/muted" android:textSize="12sp" android:singleLine="true" android:ellipsize="end" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+  </LinearLayout>
+  <Button android:id="@+id/wPlay" android:text="⏸" android:layout_width="48dp" android:layout_height="48dp"/>
+  <Button android:id="@+id/wSkip" android:text="⏭" android:layout_width="48dp" android:layout_height="48dp"/>
+</LinearLayout>

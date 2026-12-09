@@ -1,0 +1,47 @@
+name: 📱 Build APK Android
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android-sdk@v3
+        with:
+          api-level: 36
+          build-tools: 36.0.0
+          accept-android-sdk-licenses: true
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+
+      - name: Build APK (debug signé, installable)
+        working-directory: android
+        run: gradle :app:assembleDebug --no-daemon
+
+      - name: Publier l'APK dans la release « apk »
+        working-directory: android
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Syntonie.apk
+          gh release view apk >/dev/null 2>&1 || gh release create apk --title "📱 Syntonie APK" --notes "Build automatique de l'app Android native (debug signé). Installe en autorisant les applications inconnues."
+          gh release upload apk Syntonie.apk --clobber
+          echo "APK publié : https://github.com/${{ github.repository }}/releases/latest/download/Syntonie.apk"

@@ -58,20 +58,29 @@ Le site est 100 % statique (`index.html` + modules + `_headers` + `_redirects` +
 5. Domaine perso plus tard : achat ~2–10 €/an (Cloudflare Registrar, Porkbun) → Pages → Custom domains → Cloudflare gère le certificat HTTPS. Évite freehosting.com (pas de HTTPS fiable) et les sous-domaines gratuits non garantis SSL.
 **Voix ElevenLabs mises en cache dans le cloud (Firestore, 100 % gratuit)** : chaque voix/jingle généré est stocké comme document `users/{uid}/audio/{hash}` quand tu es connecté à ton compte. Sur un autre appareil, la même annonce est **lue depuis le cloud au lieu d'être regénérée** → le forfait gratuit de 10 000 caractères/mois n'est presque jamais touché. Cache local LRU (~3 Mo) en complément. (Firebase Storage exigerait le plan payant Blaze — on ne l'utilise pas.)
 
-## 📱 Site web (PWA) ou APK ?
+## 📱 Site web (PWA) + APK Android natif — les deux ✅
 
-L'app est un **site web installable (PWA)** : manifest + service worker + icônes sont fournis. Sur téléphone, le bouton **📲 Installer l'app** (ou « Ajouter à l'écran d'accueil » sur iOS) crée une vraie icône qui s'ouvre en plein écran, comme une app native. Le service worker met le site en cache (l'interface fonctionne hors-ligne ; les API musicales passent par le réseau).
+Deux versions, **deux vraies expériences** :
 
-| | Site web / PWA ✅ (fait) | APK Android | Les deux |
-|---|---|---|---|
-| Coût | gratuit | 25 $ (compte Play Console) + APK signé | idem |
-| Délai | immédiat | Android Studio/SDK + build + review Play Store | — |
-| iOS | ✅ installable (Safari) | ❌ (iOS = App Store, 99 $/an, Mac/Xcode) | PWA couvre iOS |
-| Lecture Spotify Premium | ✅ navigateur réel (SDK OK) | ⚠️ WebView = SDK peu fiable | PWA recommandé pour Spotify |
-| Extraits Deezer/iTunes | ✅ | ✅ | ✅ |
-| Maintenance | 1 base de code | la même base + wrapper Capacitor | 1 base de code |
+- **Site web / PWA** (installable, couvre Android + iOS + desktop) : manifest + service worker + icônes fournis, bouton **📲 Installer l'app**.
+- **APK Android 100 % natif** (Kotlin, **pas une WebView**) : ⬇ **[Télécharger Syntonie.apk](https://github.com/happybug01/Syntonie/releases/latest/download/Syntonie.apk)** (build auto à chaque push via `.github/workflows/android.yml`, publié dans la release `apk`).
 
-**Recommandation** : reste sur le **site web/PWA** (déjà en place) — il couvre Android, iOS et desktop avec une seule base de code. Si tu veux vraiment un **APK distribué sur le Play Store**, la route propre est **Capacitor** (`npm i @capacitor/cli`, `npx cap add android`) qui emballe ce même site ; dans ce cas, privilégie la lecture Deezer/extraits 30 s dans l'APK, car le SDK Spotify Premium ne fonctionne pas de façon fiable dans une WebView.
+Ce que l'APK fait **en plus** du site :
+
+| Avantage | Détail |
+|---|---|
+| 🎧 Lecture en arrière-plan | écran éteint, appli quittée — service média natif (ExoPlayer + WakeLock) |
+| 🔒 Écran verrouillé / Bluetooth / Android Auto | contrôles média natifs (MediaSession) |
+| 🏠 Widget écran d'accueil | morceau en cours + lecture / suivant depuis l'accueil |
+| 📤 Partager → Syntonie | recevez n'importe quel lien musique dans l'app (intent Android) |
+| 💾 Hors-ligne | extraits 30 s téléchargés en cache local |
+| 🗣️ Voix IA 100 % hors-ligne | TTS système français intégré, aucune clé API requise |
+| 🌐 Pas de limite CORS | appels directs Deezer / YouTube (Piped) / iTunes, lecture intégrale YouTube gratuite |
+| 🔑 Spotify Premium | connexion OAuth PKCE (Custom Tab), import des playlists |
+
+Installation : télécharge l'APK, ouvre-le, autorise « Installer des applications inconnues » pour ton navigateur/fichiers. Aucune store, aucun compte Play requis.
+
+Sources natives : `android/` (AGP 8.7.3, Kotlin, Media3 ExoPlayer). Build local : `cd android && ./gradlew :app:assembleDebug`.
 
 ## 🔌 Les 4 façons de se connecter
 

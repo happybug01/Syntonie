@@ -1,0 +1,186 @@
+package com.syntonie.radio
+
+import android.content.Context
+import com.syntonie.Controller
+import com.syntonie.NowPlayingWidget
+import com.syntonie.PlayerService
+import com.syntonie.model.Profile
+import com.syntonie.model.Track
+import com.syntonie.net.Net
+import com.syntonie.store.Store
+import com.syntonie.voice.Voice
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+// État d'une radio en cours : file, morceau courant, moteur de découverte.
+class RadioController(val ctx: Context) {
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+  val voice = Voice(ctx)
+
+  var seeds: List<Track> = emptyList()
+  var profile: Profile = RadioEngine.buildProfile(emptyList())
+  var label: String = ""
+  var name: String = "Radio Perso"
+  var animator: String = "Léa"
+  var queue: MutableList<Track> = mutableListOf()
+  var current: Track? = null
+  var previous: Track? = null
+  var reasons: List<String> = emptyList()
+  var djCounter = 0
+  var first = true
+  private val recentArtists = mutableListOf<String>()
+  private var filling = false
+
+  var onCurrent: (Track, List<String>) -> Unit = { _, _ -> }
+  var onQueue: (List<Track>) -> Unit = {}
+  var onProfile: (Profile) -> Unit = {}
+
+  fun start(ctx2: Context, tracks: List<Track>, label: String, name: String? = null, animator: String? = null) {
+    seeds = tracks
+    this.label = label
+    profile = RadioEngine.buildProfile(tracks)
+    val id = RadioEngine.generateIdentity(label, profile)
+    this.name = name ?: id.first
+    this.animator = animator ?: id.second
+    Controller.radioName = this.name
+    Controller.animator = this.animator
+    queue = mutableListOf()
+    current = null; previous = null; djCounter = 0; first = true
+    recentArtists.clear()
+    onProfile(profile)
+    scope.launch { fill(); next() }
+  }
+
+  private suspend fun fill() {
+    if (filling) return
+    filling = true
+    try {
+      while (queue.size < 6) {
+        val exclude = (Store.history(ctx).toMutableSet() + queue.map { it.id } + listOfNotNull(current?.id))
+        val cands = withContext(Dispatchers.IO) { RadioEngine.discover(profile, exclude) }
+        if (cands.isEmpty()) break
+        val pool = cands.map { t ->
+          val (s, r) = RadioEngine.scoreTrack(t, profile, emptyMap(), emptyMap(), Store.history(ctx), current ?: previous, recentArtists)
+          Triple(t, s, r)
+        }.toMutableList()
+        for (t in seeds) {
+          if (exclude.contains(t.id) || pool.any { it.first.id == t.id }) continue
+          val (s, r) = RadioEngine.scoreTrack(t, profile, emptyMap(), emptyMap(), Store.history(ctx), current ?: previous, recentArtists)
+          pool.add(Triple(t, s + 2, listOf("dans ta playlist") + r))
+        }
+        if (pool.isEmpty()) break
+        pool.sortByDescending { it.second }
+        // sélection diversifiée par cluster puis chaîne gloutonne (blocs de 3-5)
+        val byCluster = pool.groupBy { RadioEngine.assignCluster(it.first, profile) }
+        val selected = mutableListOf<Triple<Track, Double, List<String>>>()
+        var idx = 0
+        while (selected.size < 16 && byCluster.values.any { it.size > idx }) {
+          byCluster.values.forEach { q -> if (q.size > idx) selected.add(q[idx]) }
+          idx++
+        }
+        val rest = selected.toMutableList()
+        val path = mutableListOf<Triple<Track, Double, List<String>>>()
+        val blockSize = 3 + (0..2).random()
+        var streak = 0
+        var cursor = current ?: previous
+        var cursorCluster = cursor?.let { RadioEngine.assignCluster(it, profile) }
+        while (rest.isNotEmpty() && path.size < 10) {
+          val forceSwitch = streak >= blockSize
+          val hasAlt = rest.any { RadioEngine.assignCluster(it.first, profile) != cursorCluster }
+          var bi = 0; var bs = Double.NEGATIVE_INFINITY
+          for (i in rest.indices) {
+            val cl = RadioEngine.assignCluster(rest[i].first, profile)
+            if (forceSwitch && hasAlt && cl == cursorCluster) continue
+            var ts = RadioEngine.transitionScore(cursor, rest[i].first, recentArtists) + rest[i].second * 0.15
+            if (!forceSwitch && cl == cursorCluster) ts += 1.5
+            if (ts > bs) { bs = ts; bi = i }
+          }
+          val nxt = rest.removeAt(bi)
+          val nc = RadioEngine.assignCluster(nxt.first, profile)
+          streak = if (nc == cursorCluster) streak + 1 else 0
+          path.add(nxt); cursor = nxt.first; cursorCluster = nc
+        }
+        for (p in path) { if (queue.size >= 6) break; queue.add(p.first) }
+        onQueue(queue.toList())
+        if (cands.isEmpty()) break
+      }
+    } finally { filling = false }
+  }
+
+  fun next() {
+    scope.launch {
+      current?.let { Store.addHistory(ctx, it.id) }
+      previous = current
+      fill()
+      current = queue.removeFirstOrNull()
+      if (current != null) {
+        if (current!!.artistId != null) { recentArtists.add(0, current!!.artistId!!); if (recentArtists.size > 3) recentArtists.removeLast() }
+        val (_, r) = RadioEngine.scoreTrack(current!!, profile, emptyMap(), emptyMap(), Store.history(ctx), previous, recentArtists)
+        reasons = r
+        onCurrent(current!!, reasons)
+        playCurrent()
+      }
+    }
+  }
+
+  fun skip() { next() }
+  fun like(): Boolean = current?.let { Store.toggleLike(ctx, it.id) } ?: false
+  fun dislike() { next() }
+
+  fun playAt(i: Int) {
+    if (i >= queue.size) { next(); return }
+    val t = queue.removeAt(i)
+    queue.add(0, t)
+    next()
+  }
+
+  private fun playCurrent() {
+    val t = current ?: return
+    scope.launch {
+      // 1) annonce du DJ
+      if (Store.djEnabled) {
+        djCounter++
+        val wantVoice = first || djCounter % Store.freq == 0
+        if (wantVoice) {
+          val text = if (first) voice.introLine(name, animator, label, profile.count)
+            else if (djCounter % 5 == 0) voice.imagingLine(name, animator)
+            else voice.nextLine(t.artist, t.title, name, animator, reasons.firstOrNull())
+          if (Store.jingles && (first || djCounter % 5 == 0)) voice.jingle(name)
+          voice.speak(text) { scope.launch { playMusic(t) } }
+          first = false
+          return@launch
+        }
+      }
+      first = false
+      playMusic(t)
+    }
+  }
+
+  private suspend fun playMusic(t: Track) {
+    // source : fichier téléchargé (hors-ligne) > preview 30 s > YouTube intégral gratuit (Piped)
+    val url = withContext(Dispatchers.IO) {
+      t.localPath?.let { "file://$it" }
+        ?: run {
+          val vid = t.ytId ?: Net.ytFindTrack(t)?.id?.also { t.ytId = it }
+          if (vid != null) Net.ytStreamUrl(vid)?.let { return@withContext it }
+          t.previewUrl
+        }
+    }
+    if (url.isBlank()) { next(); return }
+    val src = when {
+      url.startsWith("file://") -> "💾 hors-ligne"
+      url.contains("googlevideo") || url.contains("youtube") -> "▶ YouTube intégral"
+      else -> "⏱ extrait 30 s"
+    }
+    Controller.playTrack(t, url, t.title, t.artist, t.albumArt)
+    onQueue(queue.toList())
+    Controller.onEnded = { next() }
+    // préremplit la file
+    scope.launch { fill() }
+    NowPlayingWidget.refresh(ctx)
+    Unit
+  }
+}

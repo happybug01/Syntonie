@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+<LinearLayout android:orientation="vertical" android:padding="20dp" android:layout_width="match_parent" android:layout_height="wrap_content">
+  <TextView android:text="🎙️ Antenne — voix de l'animateur" android:textStyle="bold" android:textSize="19sp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+  <RadioGroup android:id="@+id/engineGroup" android:layout_marginTop="12dp" android:layout_width="match_parent" android:layout_height="wrap_content">
+    <RadioButton android:id="@+id/engSystem" android:text="🧠 Voix du téléphone (FR, 100 % hors-ligne, aucune clé)" android:checked="true"/>
+    <RadioButton android:id="@+id/engGtts" android:text="☁️ Google Translate TTS (cloud, gratuit, aucune clé)"/>
+    <RadioButton android:id="@+id/engEleven" android:text="⭐ ElevenLabs (clé API, qualité studio)"/>
+  </RadioGroup>
+  <EditText android:id="@+id/elevenKey" android:hint="Clé ElevenLabs xi-… (optionnel)" android:inputType="textPassword" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"/>
+  <TextView android:text="Fréquence des annonces" android:layout_marginTop="14dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+  <Spinner android:id="@+id/freqSpinner" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+  <CheckBox android:id="@+id/jinglesCheck" android:text="🎶 Jingles entre les morceaux" android:checked="true" android:layout_marginTop="10dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+  <CheckBox android:id="@+id/djEnabled" android:text="🎙️ Animateur activé entre les morceaux" android:checked="true" android:layout_marginTop="6dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+  <Button android:id="@+id/btnTest" android:text="🔊 Tester la voix" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp"/>
+  <TextView android:id="@+id/setStatus" android:textColor="@color/green" android:textSize="13sp" android:layout_marginTop="10dp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+  <Button android:id="@+id/btnSave" android:text="💾 Enregistrer" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp"/>
+</LinearLayout>
+</ScrollView>
