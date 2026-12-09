@@ -203,6 +203,7 @@ export const dj = {
       // compte désactivé/bloqué (401/403) ou quota 429 -> on bascule en voix navigateur pour la session
       if (r.status === 401 || r.status === 403 || r.status === 429) { this._quotaOut = true; return null; }
       if (!r.ok) return null;
+      this._quotaOut = false; // le compte répond : on réessaiera au prochain appel
       const j = await r.json();
       return {
         used: j.character_count || 0,
@@ -457,16 +458,19 @@ export const dj = {
   // ---------- parole unifiée (avec bascule gratuite si quota épuisé) ----------
   async speak(text, playBlob, voiceOverride) {
     const eng = voiceOverride?.engine || this.engine;
-    if (eng === 'browser' || this._quotaOut) return this._speakBrowser(text, voiceOverride?.sysVoice);
+    if (eng === 'browser' || this._quotaOut) { this._lastEngine = 'browser'; return this._speakBrowser(text, voiceOverride?.sysVoice); }
     try {
       const blob = await this.say(text, voiceOverride?.voiceId);
+      this._quotaOut = false; // un appel réussi réactive le moteur payant
+      this._lastEngine = eng;
       if (blob && playBlob) await playBlob(blob);
       return true;
     } catch (e) {
-      // toute erreur ElevenLabs (quota, compte bloqué « unusual activity », réseau…)
-      // -> bascule gratuite pour toute la session, la radio ne reste jamais sans voix
+      // toute erreur du moteur payant (quota, compte bloqué « unusual activity », réseau…)
+      // -> bascule gratuite pour la session, la radio ne reste jamais sans voix
       this._quotaOut = true;
-      console.warn('ElevenLabs indisponible (' + e.message + ') -> voix du navigateur pour la session');
+      this._lastEngine = 'browser';
+      console.warn((ENGINES[eng]?.label || eng) + ' indisponible (' + e.message + ') -> voix du navigateur pour la session');
       return this._speakBrowser(text, voiceOverride?.sysVoice);
     }
   },

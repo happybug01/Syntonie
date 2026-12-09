@@ -588,16 +588,20 @@ el.djEnabled.onchange = () => { dj.enabled = el.djEnabled.checked; dj.save(); to
 el.djJingles.onchange = () => { dj.jingles = el.djJingles.checked; dj.save(); };
 el.djCache.onchange = () => { dj.cache = el.djCache.checked; dj.save(); toast(dj.cache ? '💾 Cache activé : les sons joués seront rejoués gratuitement' : 'Cache désactivé'); };
 $('#dj-test').onclick = async () => {
+  // le test force un nouvel essai sur le vrai moteur (reset du flag de repli)
+  if (dj.engine !== 'browser') dj._quotaOut = false;
   setStatus(el.djStatus, 'Voix…');
   try {
     await dj.speak('Bonjour ! Vous écoutez ta radio personnelle. Ici, zéro publicité — que de la musique !', (b) => player.playVoice(b));
   } catch (e) { setStatus(el.djStatus, e.message, true); return; }
+  const used = dj._lastEngine === 'browser' ? 'voix du navigateur (repli)' : (ENGINES[dj._lastEngine || dj.engine]?.label || dj.engine);
+  const v = dj.engine === 'browser' ? dj.sysVoice : dj.voiceId;
+  setStatus(el.djStatus, `OK ✔ — moteur : ${used}${v ? ' · voix ' + v : ''}`);
   if (dj.engine === 'elevenlabs' && dj.apiKey && dj.jingles) {
     setStatus(el.djStatus, 'Génération du jingle…');
     const jb = await dj.jingle('Syntonie', 'variété');
     if (jb) { setStatus(el.djStatus, 'Jingle… 🎶'); await player.playVoice(jb); }
   }
-  setStatus(el.djStatus, 'OK ✔');
 };
 
 // ============================================================
