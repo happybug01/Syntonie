@@ -304,7 +304,7 @@ export const dj = {
     const eng = engineOverride || this.engine;
     if (eng === 'browser') throw new Error('Moteur navigateur : utiliser _speakBrowser.');
     const key = this.keys[eng];
-    if (!key) throw new Error('Clé API ' + (ENGINES[eng]?.label || eng) + ' manquante.');
+    if (eng !== 'syntonie' && !key) throw new Error('Clé API ' + (ENGINES[eng]?.label || eng) + ' manquante.');
     const voice = voiceIdOverride || this.voices[eng] || (STATIC_VOICES[eng]?.[0]?.id) || (eng === 'elevenlabs' ? DEFAULT_VOICE : '');
     const model = this.models[eng] || (ENGINES[eng]?.model?.[1] || ENGINES[eng]?.model?.[0]) || DEFAULT_MODEL;
     const cacheKey = 'tts:' + eng + '|' + hashStr(voice + '|' + model + '|' + text);
@@ -526,7 +526,7 @@ export const dj = {
   async warm(text, voiceOverride) {
     const eng = voiceOverride?.engine || this.engine;
     if (eng === 'browser' || !text || this._quotaOut) return; // navigateur = déjà instantané
-    if (!this.keys[eng]) return;
+    if (eng !== 'syntonie' && !this.keys[eng]) return;
     try {
       await this.say(text, voiceOverride?.voiceId, eng); // say() met en cache (local + cloud)
       delete this._outEngines[eng];
