@@ -262,32 +262,26 @@ $('#btn-copy-redirect').onclick = async () => {
   catch { toast('Copie manuelle : ' + el.redirectUri.textContent); }
 };
 $('#btn-save-client-id').onclick = () => {
-  const v = el.inputClientId.value.trim();
-  if (!v) {
-    // champ vide = on efface l'override local et on retombe sur le Client ID partagé (committé)
-    localStorage.removeItem('rp.spotify.clientId');
-    spotify.clientId = spotify.defaultClientId;
-    account.touch();
-    el.statusModal.classList.remove('error');
-    el.statusModal.textContent = 'Override effacé ✔ — retour au Client ID partagé intégré à Syntonie.';
-    return;
-  }
-  spotify.clientId = v;
-  localStorage.setItem('rp.spotify.clientId', v);
+  const r = spotify.setClientId(el.inputClientId.value); // valide le format 32 hex + message guidé
   account.touch();
-  el.statusModal.classList.remove('error');
-  el.statusModal.textContent = 'Client ID enregistré ✔ Tu peux maintenant te connecter.';
+  el.statusModal.classList.toggle('error', !r.ok);
+  el.statusModal.textContent = (r.ok ? '' : '⚠️ ') + r.msg;
 };
 
 // retour OAuth Spotify au chargement de la page
+// (?code= succès MAIS AUSSI ?error=invalid_client : sans ça, un Client ID perso
+//  refusé par Spotify laissait la page sans aucun retour ni fallback)
 (async () => {
-  if (new URLSearchParams(location.search).get('code')) {
+  const q0 = new URLSearchParams(location.search);
+  if (q0.get('code') || q0.get('error')) {
     try {
-      if (await spotify.handleCallback()) {
+      const r = await spotify.handleCallback();
+      if (r === true) {
         toast('Spotify connecté ✅');
         await spotify.me();
         await loadMyPlaylists();
       }
+      // 'retry-default-client' = on a relancé la connexion avec le Client ID partagé
     } catch (e) { setStatus(el.statusSpotify, e.message, true); }
   } else if (spotify.hasToken()) {
     setStatus(el.statusSpotify, 'Session Spotify active ✔');

@@ -72,8 +72,36 @@ export const spotify = {
 
   redirectUri,
 
+  // Un Client ID Spotify = 32 caractères hexadécimaux (jamais le secret ni une clé « spak_… »)
+  validClientId(v) { return typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v.trim()); },
+
+  _invalidClientIdMsg() {
+    return 'Client ID Spotify invalide — un Client ID fait 32 caractères hexadécimaux (0-9, a-f), visible sur developer.spotify.com/dashboard → ton app. Ne colle PAS le Client Secret ni une clé « spak_… ».';
+  },
+
+  // Message guidé quand Spotify répond invalid_client : quasi toujours la Redirect URI
+  // non enregistrée dans le dashboard de l'app liée à ce Client ID.
+  _redirectHelpMsg() {
+    return 'Spotify refuse ce Client ID pour l\'URL « ' + redirectUri() + ' ». Sur developer.spotify.com/dashboard → ton app → Edit Settings → Redirect URIs, ajoute EXACTEMENT : ' + redirectUri() + ' (slash final compris), puis réessaie.';
+  },
+
+  // Enregistre (ou efface) un Client ID perso. Retourne { ok, msg } pour l'UI.
+  setClientId(v) {
+    v = (v || '').trim();
+    if (!v) {
+      localStorage.removeItem('rp.spotify.clientId');
+      this.clientId = this.defaultClientId;
+      return { ok: true, msg: 'Client ID perso effacé ✔ — retour au Client ID partagé intégré à Syntonie.' };
+    }
+    if (!this.validClientId(v)) return { ok: false, msg: this._invalidClientIdMsg() };
+    this.clientId = v;
+    localStorage.setItem('rp.spotify.clientId', v);
+    return { ok: true, msg: 'Client ID enregistré ✔ IMPORTANT : ajoute la Redirect URI affichée ci-dessus dans Edit Settings → Redirect URIs de CETTE app Spotify, sinon Spotify refusera la connexion (invalid_client).' };
+  },
+
   async startAuth() {
     if (!this.clientId) throw new Error('Client ID Spotify manquant — configure-le d\'abord.');
+    if (!this.validClientId(this.clientId)) throw new Error(this._invalidClientIdMsg());
     const verifier = rand(64);
     const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
     const state = rand(16);
@@ -93,14 +121,19 @@ export const spotify = {
     const oauthError = q.get('error');
     if (oauthError) {
       history.replaceState(null, '', location.pathname);
-      if (oauthError === 'invalid_client' && this.clientId !== this.defaultClientId) {
-        // le Client ID perso (synchronisé depuis un autre appareil) n'est pas enregistré pour cette URL :
-        // on retombe sur le Client ID partagé et on relance la connexion automatiquement
-        localStorage.removeItem('rp.spotify.clientId');
-        this.clientId = this.defaultClientId;
-        window.dispatchEvent(new CustomEvent('rp-change'));
-        setTimeout(() => this.startAuth().catch(() => {}), 400);
-        return 'retry-default-client';
+      if (oauthError === 'access_denied') return false; // annulation par l'utilisateur : silencieuse
+      if (oauthError === 'invalid_client') {
+        if (this.clientId !== this.defaultClientId) {
+          // le Client ID perso (souvent synchronisé depuis un autre appareil) n'a pas cette URL
+          // enregistrée dans son dashboard : on retombe sur le Client ID partagé et on relance
+          localStorage.removeItem('rp.spotify.clientId');
+          this.clientId = this.defaultClientId;
+          window.dispatchEvent(new CustomEvent('rp-change'));
+          setTimeout(() => this.startAuth().catch(() => {}), 400);
+          return 'retry-default-client';
+        }
+        // même le Client ID partagé est refusé -> la Redirect URI n'est pas dans le dashboard de l'app
+        throw new Error(this._redirectHelpMsg());
       }
       throw new Error('Spotify a refusé la connexion : ' + oauthError);
     }
@@ -118,14 +151,17 @@ export const spotify = {
     });
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
-      if (body.error === 'invalid_client' && this.clientId !== this.defaultClientId) {
-        localStorage.removeItem('rp.spotify.clientId');
-        this.clientId = this.defaultClientId;
-        window.dispatchEvent(new CustomEvent('rp-change'));
-        sessionStorage.removeItem('rp.pkce');
-        history.replaceState(null, '', location.pathname);
-        setTimeout(() => this.startAuth().catch(() => {}), 400);
-        return 'retry-default-client';
+      if (body.error === 'invalid_client') {
+        if (this.clientId !== this.defaultClientId) {
+          localStorage.removeItem('rp.spotify.clientId');
+          this.clientId = this.defaultClientId;
+          window.dispatchEvent(new CustomEvent('rp-change'));
+          sessionStorage.removeItem('rp.pkce');
+          history.replaceState(null, '', location.pathname);
+          setTimeout(() => this.startAuth().catch(() => {}), 400);
+          return 'retry-default-client';
+        }
+        throw new Error(this._redirectHelpMsg());
       }
       throw new Error('Échange du code Spotify impossible (' + res.status + (body.error ? ' : ' + body.error : '') + ')');
     }

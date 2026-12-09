@@ -325,9 +325,10 @@
       <li>Copie le <strong>Client ID</strong> de l'app ici :</li>
     </ol>
     <div class="row">
-      <input type="text" id="input-client-id" placeholder="Client ID Spotify">
+      <input type="text" id="input-client-id" placeholder="Client ID Spotify (32 caractères hex)">
       <button class="btn primary" id="btn-save-client-id">Enregistrer</button>
     </div>
+    <p class="hint">💡 Laisse vide pour utiliser le Client ID partagé intégré à Syntonie. Une <strong>clé perso</strong> ne marche que si la Redirect URI ci-dessus est enregistrée dans <em>ton</em> app Spotify — sinon Spotify répond « invalid_client » et Syntonie retombe automatiquement sur le Client ID partagé.</p>
     <p class="status" id="status-modal"></p>
     <button class="btn ghost" id="btn-close-modal" style="margin-top:12px">Fermer</button>
   </div>
