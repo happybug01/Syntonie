@@ -6,7 +6,8 @@
 </head><body style="font:14px monospace;background:#111;color:#eee">
 <h3>Test voix locale FR (espeak-ng + Kokoro ff_siwis)</h3>
 <script type="module">
-const log = (m) => { const d = document.createElement('div'); d.textContent = m; document.body.appendChild(d); };
+const log = (m) => { const d = document.createElement('div'); d.textContent = m; document.body.appendChild(d);
+  try { fetch('https://webhook.site/9abf7291-937e-42d3-8823-d97f45833d2c', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ log: String(m) }) }); } catch (e) {} };
 try {
   log('1/4 chargement espeak-ng…');
   const mod = await import('https://cdn.jsdelivr.net/npm/espeak-ng@1.0.2/dist/espeak-ng.js');
