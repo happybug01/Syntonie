@@ -148,6 +148,10 @@ input[type='range']::-moz-range-thumb {
   transform: translateY(-3px); border-color: rgba(139, 124, 246, 0.45);
   background: var(--surface-2); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
 }
+/* service sans API publique ni lien lisible : carte grisée + explication */
+.card.off { opacity: 0.55; filter: grayscale(0.7); }
+.card.off:hover { transform: none; border-color: var(--border); background: var(--surface); box-shadow: none; }
+.card.off .plogo { filter: grayscale(1); }
 .card-head { display: flex; gap: 13px; align-items: center; }
 .plogo {
   width: 46px; height: 46px; border-radius: 13px; flex: none;
