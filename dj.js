@@ -535,17 +535,32 @@ export const dj = {
   _speakBrowser(text, sysVoiceOverride) {
     return new Promise((resolve) => {
       if (!('speechSynthesis' in window)) return resolve(false);
+      let done = false;
+      const finish = (ok) => { if (!done) { done = true; resolve(ok); } };
       try {
         const u = new SpeechSynthesisUtterance(text);
-        u.lang = 'fr-FR'; u.rate = 1.05;
-        const voices = speechSynthesis.getVoices() || [];
-        const v = voices.find(x => x.name === (sysVoiceOverride || this.sysVoice)) || voices.find(x => /^fr/i.test(x.lang));
-        if (v) { u.voice = v; u.lang = v.lang; }
-        u.onend = () => resolve(true);
-        u.onerror = () => resolve(false);
+        u.lang = 'fr-FR'; u.rate = 1.05; u.pitch = 1.0; u.volume = 1;
+        const pickVoice = () => {
+          const voices = speechSynthesis.getVoices() || [];
+          if (!voices.length) return;
+          const v = voices.find(x => x.name === (sysVoiceOverride || this.sysVoice))
+                 || voices.find(x => /^fr/i.test(x.lang) && x.localService)
+                 || voices.find(x => /^fr/i.test(x.lang));
+          if (v) { u.voice = v; u.lang = v.lang; }
+        };
+        pickVoice();
+        // Chrome charge les voix en async : on re-sélectionne quand elles arrivent
+        if (!speechSynthesis.getVoices().length && 'onvoiceschanged' in speechSynthesis) {
+          speechSynthesis.onvoiceschanged = () => pickVoice();
+        }
+        u.onend = () => finish(true);
+        u.onerror = (e) => finish(e.error === 'canceled' || e.error === 'interrupted' ? true : false);
+        // SÉCURITÉ : jamais de blocage — si onend n'arrive pas, on rend la main
+        setTimeout(() => finish(true), Math.min(20000, 1000 + text.length * 110));
         speechSynthesis.cancel();
-        speechSynthesis.speak(u);
-      } catch { resolve(false); }
+        // Chrome : cancel() puis speak() dans la même frame peut jeter la phrase → petit délai
+        setTimeout(() => { try { speechSynthesis.speak(u); } catch { finish(false); } }, 60);
+      } catch { finish(false); }
     });
   },
 
