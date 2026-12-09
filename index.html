@@ -33,6 +33,8 @@
       <span class="brand-name">Syntonie</span>
     </div>
     <div class="topbar-actions">
+      <button class="btn ghost small fs-btn" id="fs-minus" title="Texte plus petit">A−</button>
+      <button class="btn ghost small fs-btn" id="fs-plus" title="Texte plus grand">A+</button>
       <button class="btn ghost small" id="btn-account">👤 Compte</button>
       <button class="btn ghost small hidden" id="btn-install">📲 Installer l'app</button>
       <button class="btn ghost small" id="btn-dj-home">🎙️ Antenne</button>
@@ -50,6 +52,10 @@
         <option value="youtube">▶ YouTube — morceaux entiers, gratuit</option>
         <option value="preview">⏱ Extraits 30 s uniquement</option>
       </select>
+    </div>
+    <div class="hero-search">
+      <input type="text" id="global-search" placeholder="🔍 Cherche un morceau à écouter tout de suite… (ex. « Daft Punk — One More Time »)">
+      <button class="btn primary" id="btn-global-search">▶ Écouter</button>
     </div>
   </div>
 
@@ -213,6 +219,9 @@
       <span id="dj-live" class="hidden" title="Le DJ parle…">🎙️</span>
     </div>
     <div class="topbar-actions">
+      <button class="btn ghost small fs-btn" id="fs-minus-2" title="Texte plus petit">A−</button>
+      <button class="btn ghost small fs-btn" id="fs-plus-2" title="Texte plus grand">A+</button>
+      <button class="btn ghost small" id="btn-share" title="Copier un lien vers cette radio">🔗 Partager</button>
       <button class="btn ghost small" id="btn-dj-radio">🎙️ DJ</button>
       <button class="btn ghost small" id="btn-profile-toggle">Profil</button>
     </div>
@@ -255,6 +264,13 @@
             <option value="auto">🔀 Auto</option>
             <option value="youtube">▶ YouTube intégral</option>
             <option value="preview">⏱ Extraits 30 s</option>
+          </select>
+          <select id="sleep-timer" title="Minuterie de sommeil : la lecture s'arrête toute seule">
+            <option value="0">😴 Minuterie off</option>
+            <option value="15">😴 15 min</option>
+            <option value="30">😴 30 min</option>
+            <option value="45">😴 45 min</option>
+            <option value="60">😴 1 h</option>
           </select>
         </div>
       </div>

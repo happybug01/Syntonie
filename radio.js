@@ -388,6 +388,14 @@ export function createRadio({ platform, seedTracks, onEvent, name, animator, ini
 
     next() { return this._next(); },
 
+    // joue immédiatement le morceau n°i de la file (clic sur la file)
+    async playAt(i) {
+      if (!this.queue[i]) return this._next();
+      const [t] = this.queue.splice(i, 1);
+      this.queue.unshift(t);
+      return this._next();
+    },
+
     skip() {
       this._applyFeedback(this.current, -0.5, -0.2);
       return this._next();

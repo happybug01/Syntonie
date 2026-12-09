@@ -29,7 +29,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-ui);
-  font-size: 15px;
+  font-size: var(--user-fs, 15px);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -437,3 +437,65 @@ input[type='range']::-moz-range-thumb {
   .now-playing { padding: 22px 16px; }
   #np-title { font-size: 1.3rem; }
 }
+
+/* ============================================================
+   Polish — améliorations visuelles (ajouts)
+   ============================================================ */
+
+/* dégradé du hero animé en continu */
+.grad {
+  background: linear-gradient(120deg, #8b7cf6, #d946ef, #8b7cf6, #e879f9);
+  background-size: 220% 220%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: gradShift 7s ease-in-out infinite;
+}
+@keyframes gradShift { 0%, 100% { background-position: 0% 40%; } 50% { background-position: 100% 60%; } }
+
+/* entrée en cascade des cartes de l'accueil */
+.cards .card { animation: fadeUp 0.5s ease backwards; }
+.cards .card:nth-child(1) { animation-delay: 0.03s; }
+.cards .card:nth-child(2) { animation-delay: 0.08s; }
+.cards .card:nth-child(3) { animation-delay: 0.13s; }
+.cards .card:nth-child(4) { animation-delay: 0.18s; }
+.cards .card:nth-child(5) { animation-delay: 0.23s; }
+.cards .card:nth-child(6) { animation-delay: 0.28s; }
+.cards .card:nth-child(7) { animation-delay: 0.33s; }
+.cards .card:nth-child(8) { animation-delay: 0.38s; }
+
+/* recherche globale dans le hero */
+.hero-search {
+  display: flex; gap: 8px; justify-content: center; margin-top: 22px;
+  max-width: 460px; margin-left: auto; margin-right: auto;
+}
+.hero-search input { flex: 1; min-width: 0; }
+.hero-search .btn { flex: none; }
+
+/* file d'attente cliquable (▶ au survol) */
+.queue li { cursor: pointer; position: relative; padding-right: 30px; }
+.queue li::after {
+  content: '▶'; position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+  font-size: 0.7rem; color: var(--accent); opacity: 0; transition: opacity 0.15s;
+}
+.queue li:hover::after { opacity: 1; }
+
+/* état de chargement animé sur les statuts */
+.status.loading {
+  color: var(--muted);
+  background: linear-gradient(90deg, var(--muted) 30%, #e6e1ff 50%, var(--muted) 70%);
+  background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: shimmer 1.4s linear infinite;
+}
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+/* boutons taille de police */
+.fs-btn { min-width: 38px; text-align: center; }
+
+/* minuterie + partage dans la barre du haut de l'écran radio */
+.topbar-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#sleep-timer { width: auto; padding: 6px 8px; font-size: 0.78rem; }
+
+/* carte de démo plus visible */
+.card.demo { border-color: rgba(139, 124, 246, 0.35); background: linear-gradient(160deg, rgba(139, 124, 246, 0.1), var(--surface)); }
+
+/* modales : ombre colorée subtile */
+.modal-box { box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(139, 124, 246, 0.08), 0 0 80px rgba(139, 124, 246, 0.07); }

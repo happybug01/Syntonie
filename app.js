@@ -128,7 +128,85 @@ function toast(msg) {
 const setStatus = (node, msg, isErr = false) => {
   node.textContent = msg;
   node.classList.toggle('error', isErr);
+  node.classList.toggle('loading', !isErr && /…$|Chargement|Analyse|Résolution|Recherche|Connexion|télécharg/i.test(msg));
 };
+
+// ---------- taille de police (A− / A+, persistée + synchro compte) ----------
+function applyFontSize(v) {
+  v = Math.min(19, Math.max(13, Math.round(v)));
+  document.documentElement.style.setProperty('--user-fs', v + 'px');
+  localStorage.setItem('rp.fontSize', String(v));
+  return v;
+}
+applyFontSize(+(localStorage.getItem('rp.fontSize') || 15));
+const fsStep = (d) => { const v = applyFontSize(+(localStorage.getItem('rp.fontSize') || 15) + d); account.touch(); toast(`Taille du texte : ${v}px`); };
+$('#fs-minus').onclick = () => fsStep(-1);
+$('#fs-plus').onclick = () => fsStep(1);
+$('#fs-minus-2').onclick = () => fsStep(-1);
+$('#fs-plus-2').onclick = () => fsStep(1);
+
+// ---------- recherche globale (hero) : un morceau -> une radio ----------
+async function globalSearch() {
+  const q = $('#global-search').value.trim();
+  if (!q) return;
+  const btn = $('#btn-global-search');
+  btn.disabled = true; btn.textContent = 'Recherche…';
+  try {
+    const tracks = await resolveList([{ artist: '', title: q }]);
+    if (!tracks.length) { toast('Aucun morceau trouvé pour « ' + q + ' » 😕'); return; }
+    $('#global-search').value = '';
+    startRadio(deezer, tracks, 'Recherche', { name: '🔍 ' + (tracks[0].artist ? tracks[0].artist + ' — ' + tracks[0].title : q) });
+  } catch (e) { toast(e.message); }
+  finally { btn.disabled = false; btn.textContent = '▶ Écouter'; }
+}
+$('#btn-global-search').onclick = globalSearch;
+$('#global-search').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); globalSearch(); } });
+
+// ---------- minuterie de sommeil ----------
+let sleepTimer = null;
+$('#sleep-timer').onchange = (e) => {
+  clearTimeout(sleepTimer); sleepTimer = null;
+  const m = +e.target.value;
+  if (m > 0) {
+    sleepTimer = setTimeout(() => {
+      player.pause();
+      toast('😴 Bonne nuit ! La radio s\'est arrêtée toute seule');
+      e.target.value = '0';
+    }, m * 60000);
+    toast(`😴 Minuterie réglée : arrêt dans ${m} min`);
+  }
+};
+
+// ---------- partage de la radio par lien (#r=…) ----------
+$('#btn-share').onclick = async () => {
+  try {
+    const rec = getRadios().find(r => r.platform === platform?.id && r.label === playlistLabel);
+    const seeds = rec?.seeds || [];
+    if (!seeds.length) { toast('Rien à partager pour l\'instant 😕'); return; }
+    const lines = seeds.slice(0, 80).map(t => `${t.artist || ''} - ${t.title || ''}`).filter(l => !l.startsWith(' -'));
+    const payload = JSON.stringify({ label: playlistLabel, name: currentRadioName, tracks: lines });
+    const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(payload)))
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const url = location.origin + location.pathname + '#r=' + b64;
+    await navigator.clipboard.writeText(url);
+    toast('🔗 Lien de ta radio copié ! Envoie-le à un ami 📋');
+  } catch { toast('Copie manuelle : ' + location.origin + location.pathname + '#r=…'); }
+};
+// chargement d'une radio partagée via #r=…
+async function loadSharedRadio() {
+  if (!location.hash.startsWith('#r=')) return;
+  try {
+    const b64 = location.hash.slice(3).replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b64);
+    const payload = JSON.parse(decodeURIComponent(Array.from(bin, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')).join('')));
+    history.replaceState(null, '', location.pathname);
+    toast('📻 Chargement de la radio partagée…');
+    const items = parseImport((payload.tracks || []).join('\n'));
+    const tracks = await resolveList(items, (i, n) => toast(`📻 Radio partagée : résolution ${i}/${n}…`));
+    if (tracks.length) startRadio(deezer, tracks, payload.label || 'Radio partagée', { name: payload.name || payload.label || 'Radio partagée 📻' });
+    else toast('Impossible de résoudre la radio partagée 😕');
+  } catch (e) { console.warn('lien radio partagé:', e.message); }
+}
 const showScreen = (name) => {
   el.home.classList.toggle('active', name === 'home');
   el.radio.classList.toggle('active', name === 'radio');
@@ -218,6 +296,7 @@ $('#btn-save-client-id').onclick = () => {
   account.init(); // compte + synchro cloud (no-op si Firebase non configuré)
   updateAccountBtn();
   renderMyRadios();
+  loadSharedRadio(); // lien #r=… partagé
 })();
 
 // ============================================================
@@ -1047,14 +1126,16 @@ function renderStations() {
 
 function renderQueue(queue) {
   el.queueList.innerHTML = '';
-  for (const t of queue.slice(0, 8)) {
+  queue.slice(0, 8).forEach((t, i) => {
     const li = document.createElement('li');
     li.innerHTML = `<img src="${esc(t.albumArt || PLACEHOLDER_ART)}" onerror="this.src='${PLACEHOLDER_ART}'" alt="">
       <div><div class="q-title"></div><div class="q-artist"></div></div>`;
     li.querySelector('.q-title').textContent = t.title;
     li.querySelector('.q-artist').textContent = t.artist;
+    li.title = '▶ Lire ce morceau maintenant';
+    li.onclick = () => { if (radio) { toast('▶ ' + t.title); radio.playAt(i); } };
     el.queueList.appendChild(li);
-  }
+  });
 }
 
 function renderProfile() {
@@ -1168,46 +1249,3 @@ window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredInstall = e;
   const b = document.getElementById('btn-install');
-  if (b) b.classList.remove('hidden');
-});
-window.addEventListener('appinstalled', () => {
-  const b = document.getElementById('btn-install');
-  if (b) b.classList.add('hidden');
-  toast('📲 Radio Perso installée !');
-});
-document.getElementById('btn-install')?.addEventListener('click', async () => {
-  if (!deferredInstall) return;
-  deferredInstall.prompt();
-  await deferredInstall.userChoice;
-  deferredInstall = null;
-  document.getElementById('btn-install').classList.add('hidden');
-});
-
-// ---------- raccourcis clavier (écran radio) ----------
-document.addEventListener('keydown', (e) => {
-  const tag = e.target?.tagName;
-  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-  if (!el.radio.classList.contains('active')) return;
-  if (e.code === 'Space') { e.preventDefault(); el.btnPlay.onclick(); }
-  else if (e.key === 'ArrowRight') { el.btnSkip.onclick(); }
-  else if (e.key === 'ArrowUp') { e.preventDefault(); el.btnLike.onclick(); }
-  else if (e.key === 'ArrowDown') { e.preventDefault(); el.btnDislike.onclick(); }
-});
-
-// ---------- visualiseur ----------
-const cv = el.viz.getContext('2d');
-(function drawViz() {
-  requestAnimationFrame(drawViz);
-  const W = el.viz.width, H = el.viz.height, bars = 48, bw = W / bars;
-  cv.clearRect(0, 0, W, H);
-  const data = player.getAnalyserData();
-  const t = Date.now() / 250;
-  for (let i = 0; i < bars; i++) {
-    let v;
-    if (data && player.playing && data.some(x => x > 0)) v = data[Math.floor((i / bars) * data.length)] / 255;
-    else v = player.playing ? 0.12 + 0.1 * (0.5 + 0.5 * Math.sin(t + i * 0.7)) : 0.04;
-    const h = Math.max(2, v * H * 0.92);
-    cv.fillStyle = `hsl(${150 - i * 1.6}, 85%, ${45 + v * 25}%)`;
-    cv.fillRect(i * bw + 1, H - h, bw - 2, h);
-  }
-})();
