@@ -290,8 +290,9 @@ input[type='range']::-moz-range-thumb {
 .progress { display: flex; align-items: center; gap: 12px; margin-top: 22px; }
 .progress span { font-size: 0.72rem; color: var(--muted); width: 40px; font-variant-numeric: tabular-nums; }
 .progress input { flex: 1; }
-.vol { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; font-size: 0.85rem; color: var(--muted); }
+.vol { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; font-size: 0.85rem; color: var(--muted); flex-wrap: wrap; }
 .vol input { width: 130px; }
+.vol select { width: auto; padding: 4px 8px; font-size: 0.78rem; }
 
 /* ---------- colonne de droite ---------- */
 .side { display: flex; flex-direction: column; gap: 18px; position: sticky; top: 20px; }

@@ -25,6 +25,7 @@ const el = {
   viz: $('#viz'), npTitle: $('#np-title'), npArtist: $('#np-artist'), npWhy: $('#np-why'),
   btnPlay: $('#btn-playpause'), btnSkip: $('#btn-skip'), btnLike: $('#btn-like'), btnDislike: $('#btn-dislike'),
   volume: $('#volume'), seek: $('#seek'), timeCur: $('#time-cur'), timeDur: $('#time-dur'),
+  playbackMode: $('#playback-mode'), srcBadge: $('#src-badge'),
   stationChips: $('#station-chips'), queueList: $('#queue-list'), nowCluster: $('#now-cluster'),
   profilePanel: $('#profile-panel'), profileGenres: $('#profile-genres'), profileStats: $('#profile-stats'),
   modal: $('#modal-spotify'), redirectUri: $('#redirect-uri'), inputClientId: $('#input-client-id'),
@@ -862,8 +863,26 @@ player.on('tick', () => {
   if (d) setRing(p / d);
   if (Date.now() - lastStateSave > 5000) { lastStateSave = Date.now(); scheduleSaveState(); } // position toutes les 5 s
 });
-player.on('play', () => { el.btnPlay.textContent = '⏸'; el.artWrap.classList.add('playing'); });
+player.on('play', () => {
+  el.btnPlay.textContent = '⏸'; el.artWrap.classList.add('playing');
+  // badge de la source audio réellement utilisée
+  const label = { spotify: 'Spotify Premium', deezer: 'Deezer', youtube: '▶ YouTube intégral', html: '⏱ extrait 30 s' }[player.mode] || player.mode;
+  if (el.srcBadge) el.srcBadge.textContent = label;
+});
 player.on('pause', () => { el.btnPlay.textContent = '▶'; el.artWrap.classList.remove('playing'); });
+
+// ---------- source audio (auto / YouTube intégral / extraits 30 s) ----------
+el.playbackMode.value = localStorage.getItem('rp.playback') || 'auto';
+el.playbackMode.onchange = () => {
+  localStorage.setItem('rp.playback', el.playbackMode.value);
+  account.touch();
+  const msg = {
+    auto: '🔀 Source auto : Premium si dispo, sinon YouTube intégral gratuit, sinon extrait 30 s',
+    youtube: '▶ Lecture intégrale via YouTube (gratuit, sans compte)',
+    preview: '⏱ Extraits 30 s uniquement',
+  }[el.playbackMode.value];
+  toast(msg);
+};
 
 // ---------- PWA : service worker + installation ----------
 if ('serviceWorker' in navigator) {

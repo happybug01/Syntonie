@@ -1022,6 +1022,94 @@ export async function resolveList(items, onProgress) {
 }
 
 // ============================================================
+// RECHERCHE YOUTUBE SANS CLÉ API (pour la lecture intégrale gratuite).
+// Instances publiques Piped / Invidious avec CORS * ; l'instance qui
+// marche est mémorisée en localStorage. Réponses normalisées :
+// [{ id: videoId, title, dur: secondes }]
+// ============================================================
+const YT_APIS = [
+  { t: 'piped', b: 'https://api.piped.private.coffee' },
+  { t: 'piped', b: 'https://pipedapi.ducks.party' },
+  { t: 'invidious', b: 'https://invidious.f5.si' },
+];
+
+function ytApisOrdered() {
+  const cached = localStorage.getItem('rp.yt.api');
+  if (!cached) return YT_APIS;
+  const c = YT_APIS.find(x => x.b === cached);
+  return c ? [c, ...YT_APIS.filter(x => x !== c)] : YT_APIS;
+}
+
+export async function ytSearchVideos(q) {
+  let lastErr = null;
+  for (const api of ytApisOrdered()) {
+    try {
+      const r = await fetch(
+        api.t === 'piped'
+          ? `${api.b}/search?q=${encodeURIComponent(q)}&filter=videos`
+          : `${api.b}/api/v1/search?q=${encodeURIComponent(q)}&type=video`
+      );
+      if (!r.ok) throw new Error('yt api ' + r.status);
+      const j = await r.json();
+      let vids = [];
+      if (api.t === 'piped') {
+        const items = Array.isArray(j) ? j : (j.items || []);
+        vids = items.filter(i => i.url && i.url.includes('watch?v='))
+          .map(i => ({ id: i.url.split('v=')[1].slice(0, 11), title: i.title || '', dur: i.duration || 0 }));
+      } else {
+        vids = (Array.isArray(j) ? j : []).filter(i => i.type === 'video' && i.videoId)
+          .map(i => ({ id: i.videoId, title: i.title || '', dur: i.lengthSeconds || 0 }));
+      }
+      vids = vids.slice(0, 12);
+      if (vids.length) { localStorage.setItem('rp.yt.api', api.b); return vids; }
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('Recherche YouTube indisponible');
+}
+
+function saveYtMap(map) {
+  const keys = Object.keys(map);
+  if (keys.length > 800) { const keep = {}; for (const k of keys.slice(-800)) keep[k] = map[k]; map = keep; }
+  localStorage.setItem('rp.yt.map', JSON.stringify(map));
+}
+
+// Trouve la meilleure vidéo YouTube pour un morceau (cache local par track.id).
+// Retourne le videoId ou null.
+export async function ytFindTrack(track) {
+  let map = {};
+  try { map = JSON.parse(localStorage.getItem('rp.yt.map') || '{}'); } catch { /* ignore */ }
+  if (track.id in map) return map[track.id] || null;
+  let vids = [];
+  try { vids = await ytSearchVideos((track.artist + ' - ' + track.title).slice(0, 120)); }
+  catch { vids = []; }
+  let best = null;
+  if (vids.length) {
+    const title = (track.title || '').toLowerCase();
+    const artist = (track.artist || '').toLowerCase().split(',')[0];
+    const durS = track.durationMs ? track.durationMs / 1000 : 0;
+    let bestScore = -Infinity;
+    for (const v of vids) {
+      if (v.dur > 0 && v.dur < 25) continue; // shorts
+      const t = (v.title || '').toLowerCase();
+      let score = 0;
+      if (title && t.includes(title)) score += 3;
+      if (artist && t.includes(artist)) score += 2;
+      if (/official|audio/.test(t)) score += 1;
+      if (/live|concert|shorts/.test(t)) score -= 2;
+      if (durS && v.dur) {
+        const d = Math.abs(v.dur - durS) / durS;
+        if (d < 0.1) score += 3; else if (d < 0.25) score += 1; else score -= 2;
+      }
+      if (score > bestScore) { bestScore = score; best = v; }
+    }
+    if (!best) best = vids.find(v => v.dur >= 25) || vids[0];
+  }
+  map[track.id] = best ? best.id : '';
+  saveYtMap(map);
+  return best ? best.id : null;
+}
+
+// ============================================================
 // MODE DÉMO (aucun compte requis)
 // ============================================================
 export const DEMO_TRACKS = [

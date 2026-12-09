@@ -224,6 +224,12 @@
           <span>🔈</span>
           <input type="range" id="volume" min="0" max="100" value="70">
           <span>🔊</span>
+          <select id="playback-mode" title="Source audio : Auto = Premium si dispo, sinon YouTube intégral gratuit, sinon extrait 30 s">
+            <option value="auto">🔀 Auto</option>
+            <option value="youtube">▶ YouTube intégral</option>
+            <option value="preview">⏱ Extraits 30 s</option>
+          </select>
+          <span class="chip static" id="src-badge">—</span>
         </div>
       </div>
 

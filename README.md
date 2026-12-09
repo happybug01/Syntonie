@@ -87,7 +87,9 @@ L'app est un **site web installable (PWA)** : manifest + service worker + icône
 | **Fichier** | CSV / TXT / JSON (export SongShift, Soundiiz, Exportify…) | Extraits 30 s |
 | **Démo** | Un clic, aucun compte | Extraits 30 s |
 
-> ℹ️ Pourquoi des extraits 30 s sur YouTube / SoundCloud / Amazon / Apple ? Ces services ne donnent pas l'audio complet sans clé API payante ou compte Premium côté serveur. Syntonie résout chaque titre en **extrait 30 s officiel** (Deezer/iTunes) et enchaîne comme une radio. Spotify Premium et Deezer Premium restent les seuls à lire en **intégral** (SDK officiels navigateur).
+> ℹ️ **Lecture intégrale gratuite via YouTube** : sans compte Premium, Syntonie cherche chaque morceau sur YouTube (recherche sans clé API via des instances publiques Piped/Invidious, CORS ok) et le lit **en entier** avec le lecteur IFrame officiel de YouTube — aucune clé, aucun compte. Chaîne auto (sélecteur « 🔀 Auto » sous le volume) : **Spotify Premium → Deezer (connecté) → YouTube intégral → extrait 30 s**. Modes forcés : « ▶ YouTube intégral » ou « ⏱ Extraits 30 s ». Les choix YouTube sont mis en cache (`rp.yt.map`) et synchronisés avec le compte. Si une vidéo bloque l'intégration, Syntonie retombe automatiquement sur l'extrait 30 s.
+>
+> Pourquoi des extraits 30 s en dernier recours ? SoundCloud / Amazon / Apple / Boomplay / TIDAL ne donnent pas l'audio complet sans clé API payante côté serveur ; Syntonie résout alors chaque titre en extrait 30 s officiel (Deezer/iTunes).
 
 ## 🛠 Spotify (lecture intégrale Premium)
 

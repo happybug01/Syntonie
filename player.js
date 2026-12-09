@@ -1,9 +1,13 @@
 // ============================================================
-// player.js — lecture unifiée :
+// player.js — lecture unifiée (chaîne auto) :
 //  • Spotify Premium  -> Web Playback SDK (lecture intégrale)
+//  • Deezer connecté  -> SDK Deezer (intégrale si Premium)
+//  • YouTube          -> IFrame API officiel (lecture intégrale GRATUITE,
+//                        recherche sans clé via Piped/Invidious)
 //  • sinon            -> <audio> avec extrait 30 s (preview)
 //  + analyseur Web Audio pour le visualiseur
 // ============================================================
+import { ytFindTrack } from './platforms.js';
 
 export class Player {
   constructor() {
@@ -42,6 +46,7 @@ export class Player {
   }
 
   on(evt, cb) { (this.listeners[evt] ||= []).push(cb); return this; }
+  off(evt, cb) { this.listeners[evt] = (this.listeners[evt] || []).filter(f => f !== cb); return this; }
   emit(evt, data) { (this.listeners[evt] || []).forEach(cb => { try { cb(data); } catch (e) { console.error(e); } }); }
 
   _ensureAnalyser() {
@@ -160,14 +165,77 @@ export class Player {
     return this._dzSetup;
   }
 
+  // ---------- YouTube IFrame API : lecture intégrale gratuite, zéro clé ----------
+  async setupYouTube() {
+    if (this._ytSetup) return this._ytSetup;
+    this._ytSetup = (async () => {
+      try {
+        if (!window.YT || !window.YT.Player) {
+          await new Promise((res, rej) => {
+            const timer = setTimeout(() => rej(new Error('YT API timeout')), 12000);
+            window.onYouTubeIframeAPIReady = () => { clearTimeout(timer); res(); };
+            const s = document.createElement('script');
+            s.src = 'https://www.youtube.com/iframe_api';
+            s.onerror = () => { clearTimeout(timer); rej(new Error('YT API introuvable')); };
+            document.head.appendChild(s);
+          });
+        }
+        // conteneur visible mais minuscule (jamais display:none → sinon l'audio est coupé)
+        let host = document.getElementById('yt-audio-host');
+        if (!host) {
+          host = document.createElement('div');
+          host.id = 'yt-audio-host';
+          host.style.cssText = 'position:fixed;right:6px;bottom:6px;width:4px;height:4px;opacity:0.02;overflow:hidden;pointer-events:none;z-index:2147483647';
+          document.body.appendChild(host);
+        }
+        this._yt = await new Promise((res, rej) => {
+          const timer = setTimeout(() => rej(new Error('YT player timeout')), 12000);
+          const p = new window.YT.Player(host, {
+            width: 4, height: 4,
+            playerVars: { controls: 0, disablekb: 1, rel: 0, modestbranding: 1, playsinline: 1, iv_load_policy: 3 },
+            events: {
+              onReady: (e) => { clearTimeout(timer); res(e.target); },
+              onError: () => { clearTimeout(timer); },
+              onStateChange: (e) => {
+                const S = window.YT.PlayerState;
+                if (e.data === S.PLAYING) { this._ytPlaying = true; this._progressed = true; this.emit('play'); this.emit('tick'); }
+                else if (e.data === S.PAUSED) { this._ytPlaying = false; this.emit('pause'); this.emit('tick'); }
+                else if (e.data === S.ENDED) { this._ytPlaying = false; if (this._progressed) this.emit('ended'); }
+              },
+            },
+          });
+          p.addEventListener('onError', (e) => { this._ytError = e.data; this.emit('ytError', e.data); });
+        });
+        clearInterval(this._ytPoll);
+        this._ytPoll = setInterval(() => { if (this.mode === 'youtube' && this._ytPlaying) this.emit('tick'); }, 1000);
+        this.ytReady = true;
+        return true;
+      } catch (e) { console.warn('YouTube IFrame non dispo :', e.message); return false; }
+    })();
+    return this._ytSetup;
+  }
+
+  async playYouTube(videoId) {
+    if (!this.ytReady) { const ok = await this.setupYouTube(); if (!ok) throw new Error('YouTube indisponible'); }
+    this.mode = 'youtube';
+    this._ytError = null;
+    this._ytPlaying = false;
+    this._yt.loadVideoById(videoId);
+    this._yt.playVideo();
+  }
+
   // ---------- lecture ----------
   async playTrack(track) {
     this.current = track;
     this._progressed = false;
-    if (track.platform === 'spotify' && this.spotifyReady && track.uri) {
+    const pref = localStorage.getItem('rp.playback') || 'auto'; // 'auto' | 'youtube' | 'preview'
+    if (pref !== 'youtube' && track.platform === 'spotify' && this.spotifyReady && track.uri) {
       this.mode = 'spotify';
       await this._spotifyApi.control('play-uris', { deviceId: this.deviceId, uris: [track.uri] });
-    } else if (track.platform === 'deezer' && (this.dzReady || this._dzSetup)) {
+      this.emit('play');
+      return;
+    }
+    if (pref !== 'youtube' && track.platform === 'deezer' && (this.dzReady || this._dzSetup)) {
       // attend que le SDK soit prêt (max 6 s) avant de choisir le mode de lecture
       if (!this.dzReady) await Promise.race([this._dzSetup, new Promise((r) => setTimeout(r, 6000))]);
       if (this.dzReady) {
@@ -176,37 +244,61 @@ export class Player {
         this._progressed = false;
         this._DZ.player.playTracks([numId]); // Premium = intégral, sinon extrait 30 s géré par le SDK
       } else {
-        this.mode = 'html';
-        if (!track.previewUrl) throw new Error('Pas d\'extrait audio pour ce morceau.');
-        this._ensureAnalyser();
-        this.audio.src = track.previewUrl;
-        await this.audio.play();
+        await this._playPreviewOrYouTube(track, pref);
       }
     } else {
-      this.mode = 'html';
-      if (!track.previewUrl) throw new Error('Pas d\'extrait audio pour ce morceau.');
-      this._ensureAnalyser();
-      this.audio.src = track.previewUrl;
-      await this.audio.play();
+      await this._playPreviewOrYouTube(track, pref);
     }
     this.emit('play');
+  }
+
+  // YouTube intégral (gratuit) si pref auto/youtube et vidéo trouvée, sinon extrait 30 s
+  async _playPreviewOrYouTube(track, pref) {
+    if (pref === 'youtube' || pref === 'auto') {
+      let vid = null;
+      try { vid = await ytFindTrack(track); } catch { vid = null; }
+      if (vid) {
+        try {
+          await this.playYouTube(vid);
+          // attend que ça démarre vraiment (PLAYING) ou échoue (max 6 s)
+          const started = await new Promise((res) => {
+            const done = (v) => { this.off('play', onP); this.off('ytError', onE); clearTimeout(t); res(v); };
+            const onP = () => done(true);
+            const onE = () => done(false);
+            const t = setTimeout(() => done(this._ytPlaying), 6000);
+            this.on('play', onP);
+            this.on('ytError', onE);
+          });
+          if (started || this._ytPlaying) return; // mode = 'youtube'
+          console.warn('YouTube a refusé la lecture, extrait 30 s…');
+        } catch (e) { console.warn('YouTube KO :', e.message); }
+      }
+    }
+    this.mode = 'html';
+    if (!track.previewUrl) throw new Error('Pas d\'extrait audio pour ce morceau.');
+    this._ensureAnalyser();
+    this.audio.src = track.previewUrl;
+    await this.audio.play();
   }
 
   async pause() {
     if (this.mode === 'spotify' && this.spotifyReady) await this._spotifyApi.control('pause', { deviceId: this.deviceId });
     else if (this.mode === 'deezer' && this.dzReady) this._DZ.player.pause();
+    else if (this.mode === 'youtube' && this.ytReady) this._yt.pauseVideo();
     else this.audio.pause();
   }
 
   async resume() {
     if (this.mode === 'spotify' && this.spotifyReady) await this._spotifyApi.control('resume', { deviceId: this.deviceId });
     else if (this.mode === 'deezer' && this.dzReady) this._DZ.player.play();
+    else if (this.mode === 'youtube' && this.ytReady) this._yt.playVideo();
     else { this._ensureAnalyser(); await this.audio.play(); }
   }
 
   get playing() {
     if (this.mode === 'spotify') return !(this.lastState && this.lastState.paused);
     if (this.mode === 'deezer') return this._dzPlaying;
+    if (this.mode === 'youtube') return !!this._ytPlaying;
     return !this.audio.paused;
   }
 
@@ -215,6 +307,7 @@ export class Player {
   async seek(ms) {
     if (this.mode === 'spotify' && this.spotifyReady) await this._spotifyApi.control('seek', { deviceId: this.deviceId, ms });
     else if (this.mode === 'deezer' && this.dzReady) this._DZ.player.seek(ms / 1000);
+    else if (this.mode === 'youtube' && this.ytReady) this._yt.seekTo(ms / 1000, true);
     else if (this.audio.duration && isFinite(this.audio.duration)) this.audio.currentTime = ms / 1000;
     else this._pendingSeekMs = ms; // appliqué au loadedmetadata
   }
@@ -222,17 +315,20 @@ export class Player {
   async setVolume(v) { // 0..100
     if (this.mode === 'spotify' && this.spotifyReady) await this._spotifyApi.control('volume', { deviceId: this.deviceId, v: Math.round(v) });
     else if (this.mode === 'deezer' && this.dzReady) this._DZ.player.setVolume(v / 100);
+    else if (this.mode === 'youtube' && this.ytReady) this._yt.setVolume(v);
     else this.audio.volume = v / 100;
   }
 
   get positionMs() {
     if (this.mode === 'spotify') return this.lastState ? this.lastState.position : 0;
     if (this.mode === 'deezer') return (this._dzPos || 0) * 1000;
+    if (this.mode === 'youtube' && this.ytReady) { try { return (this._yt.getCurrentTime() || 0) * 1000; } catch { return 0; } }
     return (this.audio.currentTime || 0) * 1000;
   }
   get durationMs() {
     if (this.mode === 'spotify') return this.lastState ? this.lastState.duration : (this.current?.durationMs || 0);
     if (this.mode === 'deezer') return (this._dzDur || 0) * 1000 || (this.current?.durationMs || 0);
+    if (this.mode === 'youtube' && this.ytReady) { try { return (this._yt.getDuration() || 0) * 1000 || (this.current?.durationMs || 0); } catch { /* ignore */ } }
     return (this.audio.duration || (this.current?.durationMs ? this.current.durationMs / 1000 : 0)) * 1000;
   }
 }
