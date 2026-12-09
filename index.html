@@ -120,7 +120,10 @@
         <input type="text" id="input-soundcloud" placeholder="https://soundcloud.com/artiste/titre …">
         <button class="btn primary" id="btn-soundcloud-go">▶</button>
       </div>
-      <p class="hint">⚠️ SoundCloud exige une clé API pour lire les playlists : les liens de morceaux fonctionnent (oEmbed public), mais les <strong>sets /sets/ peuvent échouer</strong> (rate-limit sans clé) — colle plutôt les liens des morceaux un par un, ou une liste « Artiste — Titre ».</p>
+      <div class="card-actions">
+        <button class="btn ghost small" id="btn-sc-clientid">Client ID… (optionnel)</button>
+      </div>
+      <p class="hint">⚠️ Zéro config pour les liens de morceaux (oEmbed public ✅). Pour les <strong>sets /sets/</strong> : l'API SoundCloud exige un client_id — ceux intégrés sont publics et peuvent être rate-limités ; colle le tien (developers.soundcloud.com, gratuit) via « Client ID… » pour un accès fiable. Sinon, colle les liens des morceaux un par un, ou une liste « Artiste — Titre ».</p>
       <p class="status" id="status-soundcloud"></p>
     </article>
 

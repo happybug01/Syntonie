@@ -16,7 +16,7 @@ const KEYS = [
   'rp.dj.enabled', 'rp.dj.engine', 'rp.dj.key', 'rp.dj.voice', 'rp.dj.sysvoice',
   'rp.dj.model', 'rp.dj.freq', 'rp.dj.jingles', 'rp.dj.cache',
   'rp.radios', 'rp.likedTracks', 'rp.likedRadioName', 'rp.history', 'rp.feedback',
-  'rp.playback', 'rp.yt.map', 'rp.yt.api',
+  'rp.playback', 'rp.yt.map', 'rp.yt.api', 'rp.sc.clientId',
 ];
 
 export const account = {

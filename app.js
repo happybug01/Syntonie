@@ -16,6 +16,7 @@ const el = {
   statusYoutube: $('#status-youtube'), statusSoundcloud: $('#status-soundcloud'), statusAmazon: $('#status-amazon'),
   inputYoutube: $('#input-youtube'), inputSoundcloud: $('#input-soundcloud'), inputAmazon: $('#input-amazon'),
   statusMore: $('#status-more'), inputMore: $('#input-more'),
+  btnScClientid: $('#btn-sc-clientid'),
   inputDeezer: $('#input-deezer'), inputApple: $('#input-apple'),
   btnDeezerConnect: $('#btn-deezer-connect'), btnDeezerAppid: $('#btn-deezer-appid'),
   picker: $('#playlist-picker'), pickerTitle: $('#picker-title'),
@@ -320,6 +321,17 @@ $('#btn-youtube-go').onclick = async () => {
     if (!tracks.length) throw new Error('Aucun morceau trouvé.');
     startRadio(youtube, tracks, name);
   } catch (e) { setStatus(el.statusYoutube, e.message, true); }
+};
+
+// Client ID SoundCloud optionnel (meilleur accès aux sets) — developers.soundcloud.com
+el.btnScClientid.onclick = () => {
+  const v = prompt('Client ID SoundCloud (optionnel — developers.soundcloud.com → New App). Public, aucun secret. Laisse vide pour revenir aux IDs publics intégrés :', localStorage.getItem('rp.sc.clientId') || '');
+  if (v === null) return;
+  const t = v.trim();
+  if (!t) { localStorage.removeItem('rp.sc.clientId'); toast('Client ID SoundCloud effacé — retour aux IDs publics'); return; }
+  localStorage.setItem('rp.sc.clientId', t);
+  account.touch();
+  setStatus(el.statusSoundcloud, 'Client ID SoundCloud enregistré ✔ (sera essayé en priorité pour les sets)');
 };
 
 $('#btn-soundcloud-go').onclick = async () => {
