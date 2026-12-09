@@ -73,7 +73,6 @@ jobs:
           /opt/gradle-8.10.2/bin/gradle :app:assembleDebug --no-daemon > /tmp/build.log 2>&1
           echo "gradle rc=$?"
           tail -30 /tmp/build.log
-          cp /tmp/build.log ../build-log.txt
           ls -la app/build/outputs/apk/debug/ 2>/dev/null || echo "PAS D'APK"
           cd ..
           if [ -f android/app/build/outputs/apk/debug/app-debug.apk ]; then
