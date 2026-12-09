@@ -23,10 +23,16 @@ export const ENGINES = {
   azure:      { label: 'Azure Speech', keyHint: 'clé d’abonnement', note: '500 000 car./mois gratuits', region: true },
   openai:     { label: 'OpenAI TTS', keyHint: 'sk-…', note: 'payant (tts-1 / tts-1-hd)', model: ['tts-1', 'tts-1-hd'] },
   deepgram:   { label: 'Deepgram Aura', keyHint: 'clé Deepgram', note: '200 $ de crédit offert (voix Aura, plutôt EN)' },
+  syntonie:   { label: 'Voix Syntonie (IA locale)', note: 'gratuit, sans clé, 100 % local — modèle ~90 Mo téléchargé une fois (Kokoro/KokoroJS, voix FR ff_siwis)' },
   browser:    { label: 'Voix du navigateur', note: 'gratuit, sans clé, 100 % local' },
 };
 
+// voix Kokoro disponibles (FR en premier) — chargées à la demande depuis Hugging Face (CORS *)
+const KOKORO_VOICES = ['ff_siwis', 'af_heart', 'af_bella', 'am_adam', 'am_echo', 'bf_emma', 'jf_alpha', 'jf_gongitsune']
+  .map(v => ({ id: v, name: v + (v.startsWith('ff_') ? ' · FR 🇫🇷' : ''), language: v.startsWith('ff_') ? 'fr' : 'multi' }));
+
 const STATIC_VOICES = {
+  syntonie: KOKORO_VOICES,
   openai: ['alloy', 'ash', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer'].map(v => ({ id: v, name: v })),
   azure: ['fr-FR-DeniseNeural', 'fr-FR-HenriNeural', 'fr-FR-AlainNeural', 'fr-FR-BrigitteNeural', 'fr-FR-CelesteNeural', 'fr-FR-JeromeNeural', 'fr-FR-RemyMultilingualNeural', 'fr-FR-VivienneNeural']
     .map(v => ({ id: v, name: v })),
@@ -96,6 +102,21 @@ async function cloudSet(key, b64) {
     const { doc, setDoc } = await import(FB_BASE + '/firebase-firestore.js');
     await setDoc(doc(account.db, 'users', account.user.uid, 'audio', key), { b64, ts: Date.now() });
   } catch { /* offline : le cache local suffit */ }
+}
+
+// encode un Float32Array PCM en Blob WAV 16 bits (voix IA locale)
+function floatToWavBlob(samples, sampleRate) {
+  const len = samples.length;
+  const b = new ArrayBuffer(44 + len * 2);
+  const v = new DataView(b);
+  const wstr = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  wstr(0, 'RIFF'); v.setUint32(4, 36 + len * 2, true); wstr(8, 'WAVE');
+  wstr(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  wstr(36, 'data'); v.setUint32(40, len * 2, true);
+  let o = 44;
+  for (let i = 0; i < len; i++, o += 2) v.setInt16(o, Math.max(-1, Math.min(1, samples[i])) * 0x7fff, true);
+  return new Blob([b], { type: 'audio/wav' });
 }
 
 // encode un AudioBuffer en Blob WAV 16 bits (pour le jingle local)
@@ -259,6 +280,7 @@ export const dj = {
       google:     () => this._sayGoogle(text, voice),
       azure:      () => this._sayAzure(text, voice),
       deepgram:   () => this._sayDeepgram(text, voice),
+      syntonie:   () => this._saySyntonie(text, voice),
     }[this.engine]();
     if (this.cache || account.user) { try { this._cacheStore(key, await blobToB64(blob)); } catch { /* ignore */ } }
     return blob;
@@ -334,6 +356,30 @@ export const dj = {
       throw new Error('Azure Speech : ' + msg);
     }
     return await r.blob(); // audio/mpeg
+  },
+
+  // ---------- Voix Syntonie : Kokoro TTS en WASM, 100 % local, aucune clé ----------
+  // Le modèle (~90 Mo quantized) est téléchargé une fois depuis Hugging Face (CORS *)
+  // puis mis en cache par le Cache API du navigateur (kokoro-js) → ensuite hors-ligne.
+  async _kokoro() {
+    if (this._kokoroReady) return this._kokoroReady;
+    if (this._kokoroP) return this._kokoroP;
+    this._kokoroP = (async () => {
+      try { window.dispatchEvent(new CustomEvent('rp-dj-status', { detail: '⏳ Téléchargement de la voix IA Syntonie (~90 Mo, une seule fois)…' })); } catch { /* ignore */ }
+      const { KokoroTTS } = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.min.js');
+      const tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', { dtype: 'q8', device: 'wasm' });
+      this._kokoroReady = tts;
+      try { window.dispatchEvent(new CustomEvent('rp-dj-status', { detail: '🧠 Voix IA Syntonie prête (100 % locale)' })); } catch { /* ignore */ }
+      return tts;
+    })();
+    return this._kokoroP;
+  },
+
+  async _saySyntonie(text, voice) {
+    const tts = await this._kokoro();
+    const out = await tts.generate(text, { voice: voice || 'ff_siwis' });
+    // out.audio = Float32Array PCM, out.sampleRate (24000)
+    return floatToWavBlob(out.audio, out.sampleRate || 24000);
   },
 
   async _sayDeepgram(text, voice) {

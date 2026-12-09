@@ -295,6 +295,11 @@
   </div>
 </div>
 
+<!-- importmap : kokoro-js (voix IA locale) a besoin de onnxruntime-web en ESM -->
+<script type="importmap">
+{ "imports": { "onnxruntime-web": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/+esm" } }
+</script>
+
 <!-- ============ MODALE DJ (ElevenLabs / voix du navigateur) ============ -->
 <div id="modal-dj" class="modal hidden">
   <div class="modal-box">

@@ -118,6 +118,7 @@ Toutes les clés restent dans le navigateur (synchronisées avec le compte Synto
 | **OpenAI TTS** | `sk-…` (platform.openai.com) | payant | voix alloy/nova/echo…, modèles tts-1 / tts-1-hd |
 | **Deepgram Aura** | clé Deepgram (console.deepgram.com) | 200 $ offerts | voix Aura (plutôt anglophones) |
 | **Voix du navigateur** | aucune | illimité, 100 % local | `speechSynthesis`, repli automatique de tous les moteurs |
+| **🧠 Voix Syntonie (IA locale)** | aucune | illimité | **Kokoro TTS en WASM dans le navigateur** (kokoro-js + onnxruntime-web via importmap jsDelivr) : modèle quantized ~90 Mo téléchargé une seule fois depuis Hugging Face (CORS `*`, puis mis en cache par le Cache API → fonctionne ensuite hors-ligne), voix FR `ff_siwis` (+ voix multilingues au choix). 100 % privé : aucun texte ne quitte l'appareil |
 
 Si un moteur devient indisponible (quota atteint, compte free désactivé, réseau), Syntonie bascule automatiquement sur la voix du navigateur + un **jingle 100 % local (WebAudio)** pour la session. Les sons déjà générés restent en cache (local ~3 Mo + cloud via le compte) et sont rejoués gratuitement.
 

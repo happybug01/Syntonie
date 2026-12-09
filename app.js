@@ -455,8 +455,9 @@ el.pickerSearch.addEventListener('input', async () => {
 
 function refreshEngineFields() {
   const e = ENGINES[dj.engine] || {};
-  el.djKey.placeholder = dj.engine === 'browser' ? 'Aucune clé nécessaire en mode navigateur' : `Clé API ${e.label} (${e.keyHint}) — reste dans ton navigateur`;
-  el.djKey.closest('.row').style.display = dj.engine === 'browser' ? 'none' : '';
+  const noKey = dj.engine === 'browser' || dj.engine === 'syntonie';
+  el.djKey.placeholder = noKey ? 'Aucune clé nécessaire (100 % local)' : `Clé API ${e.label} (${e.keyHint}) — reste dans ton navigateur`;
+  el.djKey.closest('.row').style.display = noKey ? 'none' : '';
   el.djRegionRow.classList.toggle('hidden', !e.region);
   if (e.region) el.djRegion.value = dj.azureRegion;
   // champ modèle : utile pour elevenlabs / openai / deepgram
@@ -537,6 +538,11 @@ $('#dj-save-key').onclick = () => {
   if (dj.apiKey) refreshDjVoices();
 };
 $('#dj-refresh-voices').onclick = refreshDjVoices;
+// statut du chargement de la voix IA locale (Kokoro ~90 Mo)
+window.addEventListener('rp-dj-status', (e) => {
+  toast(e.detail);
+  if (el.djStatus) setStatus(el.djStatus, e.detail);
+});
 el.djEngine.onchange = () => { dj.engine = el.djEngine.value; dj.save(); refreshEngineFields(); refreshDjVoices(); };
 el.djRegion.onchange = () => { dj.azureRegion = el.djRegion.value.trim() || 'westeurope'; dj.save(); };
 el.djVoice.onchange = () => {
