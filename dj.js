@@ -541,7 +541,8 @@ export const dj = {
       print: () => {}, printErr: () => {},
     });
     const ipa = inst.FS.readFile('out.phon', { encoding: 'utf8' });
-    return ipa.replace(/\s*\n\s*/g, ' ').trim();
+    // espeak insère des marqueurs de changement de langue "(en)" "(fr)"… -> on les vire
+    return ipa.replace(/\s*\([a-z]{2,3}(?:-[a-z]+)?\)\s*/g, ' ').replace(/\s*\n\s*/g, ' ').trim();
   },
 
   async _saySyntonie(text, voice) {
@@ -558,8 +559,8 @@ export const dj = {
     // 3) tokenize + inférence kokoro avec la voix demandée (ff_siwis.bin existe sur HF)
     const { input_ids } = tts.tokenizer(ipa, { truncation: true });
     const out = await tts.generate_from_ids(input_ids, { voice: v, speed: 1 });
-    // out.audio = Float32Array PCM, out.sampleRate (24000)
-    return floatToWavBlob(out.audio, out.sampleRate || 24000);
+    // out.audio = Float32Array PCM ; kokoro-js renvoie { audio, sampling_rate: 24000 }
+    return floatToWavBlob(out.audio, out.sampling_rate || out.sampleRate || 24000);
   },
 
   async _sayDeepgram(text, voice) {

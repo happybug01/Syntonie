@@ -15,7 +15,7 @@ try {
   const inst = await mod.default({ locateFile: f => 'https://cdn.jsdelivr.net/npm/espeak-ng@1.0.2/dist/' + f,
     arguments: ['-q', '-b=1', '--ipa=3', '--sep=', '--phonout', 'out.phon', '-v', 'fr-fr', 'Bonjour ! Vous écoutez Syntonie, ta radio personnelle. Zéro publicité !'],
     print() {}, printErr() {} });
-  const ipa = inst.FS.readFile('out.phon', { encoding: 'utf8' }).replace(/\s*\n\s*/g, ' ').trim();
+  const ipa = inst.FS.readFile('out.phon', { encoding: 'utf8' }).replace(/\s*\([a-z]{2,3}(?:-[a-z]+)?\)\s*/g, ' ').replace(/\s*\n\s*/g, ' ').trim();
   log('IPA: ' + ipa);
   log('3/4 chargement modèle Kokoro q8 (92 Mo)…');
   const { KokoroTTS } = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.min.js');
@@ -23,9 +23,10 @@ try {
   log('kokoro prêt — génération ff_siwis…');
   const { input_ids } = tts.tokenizer(ipa, { truncation: true });
   const out = await tts.generate_from_ids(input_ids, { voice: 'ff_siwis', speed: 1 });
-  log('4/4 AUDIO OK: ' + out.audio.length + ' samples @ ' + out.sampleRate + ' Hz');
+  const sr = out.sampling_rate || out.sampleRate || 24000;
+  log('4/4 AUDIO OK: ' + out.audio.length + ' samples @ ' + sr + ' Hz');
   const ctx = new AudioContext();
-  const buf = ctx.createBuffer(1, out.audio.length, out.sampleRate);
+  const buf = ctx.createBuffer(1, out.audio.length, sr);
   buf.getChannelData(0).set(out.audio);
   const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.start();
   log('✔ LECTURE LANCÉE — tu dois entendre du FRANÇAIS');
