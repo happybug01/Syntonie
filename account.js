@@ -13,8 +13,8 @@ export const FB_BASE = FB; // réutilisé par dj.js pour le cache audio cloud
 // clés localStorage synchronisées vers le cloud
 const KEYS = [
   'rp.spotify.clientId', 'rp.spotify.token',
-  'rp.dj.enabled', 'rp.dj.engine', 'rp.dj.key', 'rp.dj.voice', 'rp.dj.sysvoice',
-  'rp.dj.model', 'rp.dj.freq', 'rp.dj.jingles', 'rp.dj.cache',
+  'rp.dj.enabled', 'rp.dj.engine', 'rp.dj.keys', 'rp.dj.voices', 'rp.dj.models',
+  'rp.dj.azureRegion', 'rp.dj.sysvoice', 'rp.dj.freq', 'rp.dj.jingles', 'rp.dj.cache',
   'rp.radios', 'rp.likedTracks', 'rp.likedRadioName', 'rp.history', 'rp.feedback',
   'rp.playback', 'rp.yt.map', 'rp.yt.api', 'rp.sc.clientId',
 ];

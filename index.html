@@ -300,24 +300,24 @@
   <div class="modal-box">
     <h3>🎙️ DJ vocal</h3>
     <ol class="howto">
-      <li>Choisis le moteur de voix ci-dessous. <strong>ElevenLabs</strong> = qualité studio (clé API requise, elle reste dans ton navigateur). <strong>Voix du navigateur</strong> = gratuit, immédiat, sans clé. Si ElevenLabs devient indisponible (quota atteint ou compte free désactivé), Syntonie bascule <strong>automatiquement</strong> sur la voix du navigateur + des jingles générés localement : ta radio ne reste jamais muette.</li>
+      <li>Choisis le <strong>moteur de voix</strong> : ElevenLabs, <strong>Google Cloud TTS</strong> (~1M car./mois gratuits), <strong>Azure Speech</strong> (500k/mois gratuits), <strong>OpenAI TTS</strong>, <strong>Deepgram Aura</strong>, ou la <strong>voix du navigateur</strong> (gratuit, sans clé, 100 % local). La clé API reste dans ton navigateur (synchronisée avec ton compte). Si le moteur devient indisponible (quota, compte bloqué), Syntonie bascule <strong>automatiquement</strong> sur la voix du navigateur + des jingles générés localement : ta radio ne reste jamais muette.</li>
     </ol>
     <div class="row">
-      <select id="dj-engine">
-        <option value="elevenlabs">🎙️ ElevenLabs (qualité studio, clé API requise)</option>
-        <option value="browser">💻 Voix du navigateur (gratuit, sans clé)</option>
-      </select>
+      <select id="dj-engine"></select>
     </div>
     <div class="row" style="margin-top:10px">
-      <input type="password" id="dj-key" placeholder="Clé API ElevenLabs (xi-…) — inutile en mode navigateur">
+      <input type="password" id="dj-key" placeholder="Clé API — inutile en mode navigateur">
       <button class="btn primary" id="dj-save-key">Enregistrer</button>
+    </div>
+    <div class="row hidden" id="dj-region-row" style="margin-top:10px">
+      <input type="text" id="dj-region" placeholder="Région Azure (ex. westeurope, francecentral)">
     </div>
     <div class="row" style="margin-top:10px">
       <select id="dj-voice"></select>
       <button class="btn ghost small" id="dj-refresh-voices">Lister mes voix</button>
     </div>
-    <div class="row" style="margin-top:10px">
-      <input type="text" id="dj-model" placeholder="Modèle" value="eleven_multilingual_v2">
+    <div class="row" id="dj-model-row" style="margin-top:10px">
+      <input type="text" id="dj-model" placeholder="Modèle">
       <select id="dj-freq" title="Fréquence des annonces du DJ" style="flex:0 0 150px">
         <option value="1">chaque morceau</option>
         <option value="2">1 morceau sur 2</option>

@@ -13,6 +13,31 @@ const API = 'https://api.elevenlabs.io/v1';
 const DEFAULT_VOICE = '21m00Tcm4TlvDq8ikWAM'; // Rachel (multilingue, très bonne en français)
 const DEFAULT_MODEL = 'eleven_multilingual_v2';
 
+// ============================================================
+// Moteurs TTS — tous appelables depuis le navigateur (CORS ok),
+// clé API côté client uniquement (jamais de secret serveur).
+// ============================================================
+export const ENGINES = {
+  elevenlabs: { label: 'ElevenLabs', keyHint: 'xi-…', note: '10 000 car./mois gratuits', jingles: true },
+  google:     { label: 'Google Cloud TTS', keyHint: 'AIza…', note: '~1 000 000 car./mois gratuits (voix Neural2/Studio FR)' },
+  azure:      { label: 'Azure Speech', keyHint: 'clé d’abonnement', note: '500 000 car./mois gratuits', region: true },
+  openai:     { label: 'OpenAI TTS', keyHint: 'sk-…', note: 'payant (tts-1 / tts-1-hd)', model: ['tts-1', 'tts-1-hd'] },
+  deepgram:   { label: 'Deepgram Aura', keyHint: 'clé Deepgram', note: '200 $ de crédit offert (voix Aura, plutôt EN)' },
+  browser:    { label: 'Voix du navigateur', note: 'gratuit, sans clé, 100 % local' },
+};
+
+const STATIC_VOICES = {
+  openai: ['alloy', 'ash', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer'].map(v => ({ id: v, name: v })),
+  azure: ['fr-FR-DeniseNeural', 'fr-FR-HenriNeural', 'fr-FR-AlainNeural', 'fr-FR-BrigitteNeural', 'fr-FR-CelesteNeural', 'fr-FR-JeromeNeural', 'fr-FR-RemyMultilingualNeural', 'fr-FR-VivienneNeural']
+    .map(v => ({ id: v, name: v })),
+  deepgram: ['aura-asteria-en', 'aura-luna-en', 'aura-stella-en', 'aura-athena-en', 'aura-hera-en', 'aura-orion-en', 'aura-arcas-en', 'aura-perseus-en', 'aura-angus-en', 'aura-orpheus-en', 'aura-zeus-en', 'aura-asteria-multi']
+    .map(v => ({ id: v, name: v })),
+  google: ['fr-FR-Neural2-A', 'fr-FR-Neural2-B', 'fr-FR-Neural2-C', 'fr-FR-Neural2-D', 'fr-FR-Studio-A', 'fr-FR-Studio-D', 'fr-FR-Wavenet-A', 'fr-FR-Wavenet-B', 'fr-FR-Wavenet-C', 'fr-FR-Wavenet-D']
+    .map(v => ({ id: v, name: v })),
+};
+
+const escXml = (s) => String(s ?? '').replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
+
 // Un animateur par radio — chaque radio a son caractère
 export const PERSONAS = [
   { name: 'Léa',   style: 'chaleureuse et solaire' },
@@ -102,34 +127,56 @@ const blobToB64 = (blob) => new Promise((resolve, reject) => {
   fr.readAsDataURL(blob);
 });
 
+// migration des anciennes clés uniques vers les maps par moteur
+const _migrate = (mapKey, oldKey, dflt) => {
+  try {
+    const m = JSON.parse(localStorage.getItem(mapKey) || 'null');
+    if (m && typeof m === 'object') return m;
+  } catch { /* ignore */ }
+  const old = localStorage.getItem(oldKey);
+  const m = {};
+  if (old) m.elevenlabs = old;
+  return Object.keys(m).length ? m : (dflt ? { elevenlabs: dflt } : {});
+};
+
 export const dj = {
   enabled: localStorage.getItem('rp.dj.enabled') === '1',
-  engine: localStorage.getItem('rp.dj.engine') || 'elevenlabs', // 'elevenlabs' | 'browser'
-  apiKey: localStorage.getItem('rp.dj.key') || '',
-  voiceId: localStorage.getItem('rp.dj.voice') || DEFAULT_VOICE,
+  engine: localStorage.getItem('rp.dj.engine') || 'elevenlabs', // clé de ENGINES
+  keys: _migrate('rp.dj.keys', 'rp.dj.key', null),          // { elevenlabs: 'xi-…', google: 'AIza…', … }
+  voices: _migrate('rp.dj.voices', 'rp.dj.voice', DEFAULT_VOICE), // { moteur: voiceId }
+  models: _migrate('rp.dj.models', 'rp.dj.model', DEFAULT_MODEL), // { moteur: modèle }
+  azureRegion: localStorage.getItem('rp.dj.azureRegion') || 'westeurope',
   sysVoice: localStorage.getItem('rp.dj.sysvoice') || '',
-  model: localStorage.getItem('rp.dj.model') || DEFAULT_MODEL,
   frequency: +(localStorage.getItem('rp.dj.freq') || 1),   // 1 = chaque morceau
   jingles: localStorage.getItem('rp.dj.jingles') !== '0',   // jingles IA activés par défaut
   cache: localStorage.getItem('rp.dj.cache') !== '0',       // cache local des sons joués (rejeu gratuit)
-  _quotaOut: false,                                         // true si quota ElevenLabs épuisé -> voix navigateur
+  _quotaOut: false,                                         // true si moteur payant indisponible -> voix navigateur
+
+  // compatibilité : apiKey / voiceId / model = valeurs du moteur courant
+  get apiKey() { return this.keys[this.engine] || ''; },
+  set apiKey(v) { this.keys[this.engine] = v; this.save(); },
+  get voiceId() { return this.voices[this.engine] || (this.engine === 'elevenlabs' ? DEFAULT_VOICE : (STATIC_VOICES[this.engine]?.[0]?.id || '')); },
+  set voiceId(v) { this.voices[this.engine] = v; this.save(); },
+  get model() { return this.models[this.engine] || (ENGINES[this.engine]?.model?.[1] || ENGINES[this.engine]?.model?.[0] || DEFAULT_MODEL); },
+  set model(v) { this.models[this.engine] = v; this.save(); },
 
   save() {
     localStorage.setItem('rp.dj.enabled', this.enabled ? '1' : '0');
     localStorage.setItem('rp.dj.engine', this.engine);
-    localStorage.setItem('rp.dj.key', this.apiKey);
-    localStorage.setItem('rp.dj.voice', this.voiceId);
+    localStorage.setItem('rp.dj.keys', JSON.stringify(this.keys));
+    localStorage.setItem('rp.dj.voices', JSON.stringify(this.voices));
+    localStorage.setItem('rp.dj.models', JSON.stringify(this.models));
+    localStorage.setItem('rp.dj.azureRegion', this.azureRegion);
     localStorage.setItem('rp.dj.sysvoice', this.sysVoice);
-    localStorage.setItem('rp.dj.model', this.model);
     localStorage.setItem('rp.dj.freq', String(this.frequency));
     localStorage.setItem('rp.dj.jingles', this.jingles ? '1' : '0');
     localStorage.setItem('rp.dj.cache', this.cache ? '1' : '0');
     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('rp-change')); // synchro compte
   },
 
-  // quota restant (tier gratuit = 10 000 caractères/mois)
+  // quota restant (uniquement ElevenLabs l'expose simplement ; tier gratuit = 10 000 car./mois)
   async quota() {
-    if (!this.apiKey) return null;
+    if (this.engine !== 'elevenlabs' || !this.apiKey) return null;
     try {
       const r = await fetch(API + '/user/subscription', { headers: { 'xi-api-key': this.apiKey } });
       // compte désactivé/bloqué (401/403) ou quota 429 -> on bascule en voix navigateur pour la session
@@ -150,6 +197,21 @@ export const dj = {
 
   // ---------- voix ----------
   async listVoices() {
+    if (this.engine === 'browser') return this.listSystemVoices();
+    if (this.engine === 'google') {
+      // liste les vraies voix FR via l'API (clé en header, CORS ok) ; repli sur liste statique
+      try {
+        const r = await fetch('https://texttospeech.googleapis.com/v1/voices?languageCode=fr-FR', { headers: { 'X-Goog-Api-Key': this.apiKey } });
+        if (r.ok) {
+          const j = await r.json();
+          const vs = (j.voices || []).map(v => ({ id: v.name, name: v.name + ' (' + (v.ssmlGender || '') + ')', language: 'fr-FR' }));
+          if (vs.length) return vs;
+        }
+      } catch { /* repli statique */ }
+      return STATIC_VOICES.google;
+    }
+    if (STATIC_VOICES[this.engine]) return STATIC_VOICES[this.engine];
+    // elevenlabs
     const r = await fetch(API + '/voices', { headers: { 'xi-api-key': this.apiKey } });
     if (!r.ok) throw new Error('ElevenLabs /voices -> ' + r.status + ' (clé API invalide ?)');
     const j = await r.json();
@@ -183,12 +245,26 @@ export const dj = {
 
   // texte -> blob audio (ElevenLabs), avec voix éventuellement remplacée (voix propre à la radio)
   // CACHE : si le texte a déjà été généré pour cette voix (local ou cloud), on le rejoue gratuitement
+  // dispatch vers le moteur courant (avec cache partagé)
   async say(text, voiceIdOverride) {
-    if (!this.apiKey) throw new Error('Clé API ElevenLabs manquante.');
+    if (this.engine === 'browser') throw new Error('Moteur navigateur : utiliser _speakBrowser.');
+    if (!this.apiKey) throw new Error('Clé API ' + (ENGINES[this.engine]?.label || this.engine) + ' manquante.');
     const voice = voiceIdOverride || this.voiceId;
-    const key = 'tts:' + hashStr(voice + '|' + this.model + '|' + text);
+    const key = 'tts:' + this.engine + '|' + hashStr(voice + '|' + this.model + '|' + text);
     const hit = await this._cacheLookup(key);
     if (hit) return b64ToBlob(hit);
+    const blob = await {
+      elevenlabs: () => this._sayElevenLabs(text, voice),
+      openai:     () => this._sayOpenAI(text, voice),
+      google:     () => this._sayGoogle(text, voice),
+      azure:      () => this._sayAzure(text, voice),
+      deepgram:   () => this._sayDeepgram(text, voice),
+    }[this.engine]();
+    if (this.cache || account.user) { try { this._cacheStore(key, await blobToB64(blob)); } catch { /* ignore */ } }
+    return blob;
+  },
+
+  async _sayElevenLabs(text, voice) {
     const r = await fetch(`${API}/text-to-speech/${voice}?output_format=mp3_44100_128`, {
       method: 'POST',
       headers: { 'xi-api-key': this.apiKey, 'Content-Type': 'application/json', 'Accept': 'audio/mpeg' },
@@ -202,9 +278,76 @@ export const dj = {
       try { const j = await r.json(); msg = j.detail?.message || msg; } catch { /* garde HTTP */ }
       throw new Error('ElevenLabs TTS : ' + msg);
     }
-    const blob = await r.blob();
-    if (this.cache || account.user) { try { this._cacheStore(key, await blobToB64(blob)); } catch { /* ignore */ } }
-    return blob;
+    return await r.blob();
+  },
+
+  async _sayOpenAI(text, voice) {
+    const r = await fetch('https://api.openai.com/v1/audio/speech', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + this.apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: this.model || 'tts-1-hd', voice: voice || 'nova', input: text, response_format: 'mp3' }),
+    });
+    if (!r.ok) {
+      let msg = 'HTTP ' + r.status;
+      try { const j = await r.json(); msg = j.error?.message || msg; } catch { /* garde HTTP */ }
+      throw new Error('OpenAI TTS : ' + msg);
+    }
+    return await r.blob(); // audio/mpeg
+  },
+
+  async _sayGoogle(text, voice) {
+    const r = await fetch('https://texttospeech.googleapis.com/v1/text:synthesize', {
+      method: 'POST',
+      headers: { 'X-Goog-Api-Key': this.apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        input: { text },
+        voice: { languageCode: 'fr-FR', name: voice || 'fr-FR-Neural2-A' },
+        audioConfig: { audioEncoding: 'MP3' },
+      }),
+    });
+    if (!r.ok) {
+      let msg = 'HTTP ' + r.status;
+      try { const j = await r.json(); msg = j.error?.message || msg; } catch { /* garde HTTP */ }
+      throw new Error('Google TTS : ' + msg);
+    }
+    const j = await r.json();
+    if (!j.audioContent) throw new Error('Google TTS : aucune audio renvoyée');
+    return b64ToBlob(j.audioContent, 'audio/mpeg');
+  },
+
+  async _sayAzure(text, voice) {
+    const region = this.azureRegion || 'westeurope';
+    const ssml = `<speak version="1.0" xml:lang="fr-FR"><voice name="${escXml(voice || 'fr-FR-DeniseNeural')}"><prosody rate="1.05">${escXml(text)}</prosody></voice></speak>`;
+    const r = await fetch(`https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+      method: 'POST',
+      headers: {
+        'Ocp-Apim-Subscription-Key': this.apiKey,
+        'Content-Type': 'application/ssml+xml',
+        'X-Microsoft-OutputFormat': 'audio-16khz-32kbitrate-mono-mp3',
+        'User-Agent': 'Syntonie',
+      },
+      body: ssml,
+    });
+    if (!r.ok) {
+      let msg = 'HTTP ' + r.status;
+      try { const t = await r.text(); msg = t.slice(0, 160) || msg; } catch { /* garde HTTP */ }
+      throw new Error('Azure Speech : ' + msg);
+    }
+    return await r.blob(); // audio/mpeg
+  },
+
+  async _sayDeepgram(text, voice) {
+    const r = await fetch(`https://api.deepgram.com/v1/speak?model=${encodeURIComponent(voice || this.model || 'aura-asteria-en')}`, {
+      method: 'POST',
+      headers: { Authorization: 'Token ' + this.apiKey, 'Content-Type': 'text/plain' },
+      body: text,
+    });
+    if (!r.ok) {
+      let msg = 'HTTP ' + r.status;
+      try { const j = await r.json(); msg = j.message || j.err_msg || msg; } catch { /* garde HTTP */ }
+      throw new Error('Deepgram : ' + msg);
+    }
+    return await r.blob(); // audio/mpeg
   },
 
   // ---------- jingle (ElevenLabs Sound Generation), mis en cache ----------

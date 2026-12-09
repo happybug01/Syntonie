@@ -4,7 +4,7 @@
 import { spotify, deezer, apple, youtube, soundcloud, amazon, qobuz, boomplay, tidal, parseImport, resolveList, DEMO_TRACKS, fmtTime } from './platforms.js';
 import { createRadio, STATIONS } from './radio.js';
 import { Player } from './player.js';
-import { dj, PERSONAS } from './dj.js';
+import { dj, PERSONAS, ENGINES } from './dj.js';
 import { account } from './account.js';
 
 const $ = (s) => document.querySelector(s);
@@ -34,6 +34,7 @@ const el = {
   djModal: $('#modal-dj'), djKey: $('#dj-key'), djVoice: $('#dj-voice'), djModel: $('#dj-model'),
   djFreq: $('#dj-freq'), djEnabled: $('#dj-enabled'), djStatus: $('#dj-status'), djLive: $('#dj-live'),
   djEngine: $('#dj-engine'), djJingles: $('#dj-jingles'), djCache: $('#dj-cache'), djQuota: $('#dj-quota'),
+  djRegionRow: $('#dj-region-row'), djRegion: $('#dj-region'), djModelRow: $('#dj-model-row'),
   accModal: $('#modal-account'), accStatus: $('#acc-status'), accSync: $('#acc-sync'),
   accFirebaseNote: $('#acc-firebase-note'), btnAccount: $('#btn-account'),
 };
@@ -439,29 +440,58 @@ el.pickerSearch.addEventListener('input', async () => {
 });
 
 // ============================================================
-// DJ VOCAL — ElevenLabs
+// DJ VOCAL — multi-moteurs TTS (ElevenLabs, Google, Azure, OpenAI, Deepgram, navigateur)
 // ============================================================
-function openDjModal() {
-  el.djKey.value = dj.apiKey;
+// construit le sélecteur de moteurs depuis ENGINES
+(() => {
+  el.djEngine.innerHTML = '';
+  for (const [id, e] of Object.entries(ENGINES)) {
+    const o = document.createElement('option');
+    o.value = id;
+    o.textContent = (id === 'browser' ? '💻 ' : '🎙️ ') + e.label + (e.note ? ` — ${e.note}` : '');
+    el.djEngine.appendChild(o);
+  }
+})();
+
+function refreshEngineFields() {
+  const e = ENGINES[dj.engine] || {};
+  el.djKey.placeholder = dj.engine === 'browser' ? 'Aucune clé nécessaire en mode navigateur' : `Clé API ${e.label} (${e.keyHint}) — reste dans ton navigateur`;
+  el.djKey.closest('.row').style.display = dj.engine === 'browser' ? 'none' : '';
+  el.djRegionRow.classList.toggle('hidden', !e.region);
+  if (e.region) el.djRegion.value = dj.azureRegion;
+  // champ modèle : utile pour elevenlabs / openai / deepgram
+  el.djModelRow.style.display = ['elevenlabs', 'openai', 'deepgram'].includes(dj.engine) ? '' : 'none';
+  el.djModel.placeholder = dj.engine === 'openai' ? 'tts-1-hd' : dj.engine === 'deepgram' ? 'aura-asteria-en' : 'eleven_multilingual_v2';
   el.djModel.value = dj.model;
+  el.djKey.value = dj.apiKey;
+  el.djQuota.textContent = dj.engine === 'browser' ? 'Gratuit, illimité, 100 % local 💻'
+    : e.note ? `${e.label} : ${e.note}` : '';
+}
+
+function openDjModal() {
   el.djFreq.value = String(dj.frequency);
   el.djEnabled.checked = dj.enabled;
   el.djJingles.checked = dj.jingles;
   el.djCache.checked = dj.cache;
   el.djEngine.value = dj.engine;
+  refreshEngineFields();
   el.djModal.classList.remove('hidden');
   refreshDjVoices();
-  // affiche le quota ElevenLabs restant (tier gratuit : 10 000 caractères/mois)
-  el.djQuota.textContent = dj.apiKey ? 'Quota…' : '';
-  dj.quota().then(q => {
-    if (dj._quotaOut) { el.djQuota.textContent = '🔋 Compte ElevenLabs bloqué/désactivé → voix du navigateur + jingles locaux (100 % gratuit)'; el.djQuota.classList.add('error'); return; }
-    if (!q) { el.djQuota.textContent = dj.apiKey ? 'Quota indisponible (clé invalide ?)' : ''; return; }
-    const reset = q.nextReset ? ' · reset le ' + q.nextReset.toLocaleDateString('fr-FR') : '';
-    el.djQuota.textContent = q.limit
-      ? `Quota ElevenLabs : ${q.used.toLocaleString('fr-FR')} / ${q.limit.toLocaleString('fr-FR')} caractères (${q.tier || 'free'})${reset}`
-      : `Quota ElevenLabs : ${q.used.toLocaleString('fr-FR')} caractères utilisés${reset}`;
-    el.djQuota.classList.toggle('error', dj.quotaExhausted(q));
-  });
+  // quota ElevenLabs (seul moteur avec quota lisible simplement)
+  if (dj.engine === 'elevenlabs') {
+    el.djQuota.textContent = dj.apiKey ? 'Quota…' : ENGINES.elevenlabs.note;
+    dj.quota().then(q => {
+      if (dj._quotaOut) { el.djQuota.textContent = '🔋 Compte ElevenLabs bloqué/désactivé → voix du navigateur + jingles locaux (100 % gratuit)'; el.djQuota.classList.add('error'); return; }
+      if (!q) { el.djQuota.textContent = dj.apiKey ? 'Quota indisponible (clé invalide ?)' : ENGINES.elevenlabs.note; return; }
+      const reset = q.nextReset ? ' · reset le ' + q.nextReset.toLocaleDateString('fr-FR') : '';
+      el.djQuota.textContent = q.limit
+        ? `Quota ElevenLabs : ${q.used.toLocaleString('fr-FR')} / ${q.limit.toLocaleString('fr-FR')} caractères (${q.tier || 'free'})${reset}`
+        : `Quota ElevenLabs : ${q.used.toLocaleString('fr-FR')} caractères utilisés${reset}`;
+      el.djQuota.classList.toggle('error', dj.quotaExhausted(q));
+    });
+  } else {
+    refreshEngineFields();
+  }
 }
 $('#btn-dj-home').onclick = openDjModal;
 $('#btn-dj-radio').onclick = openDjModal;
@@ -478,7 +508,7 @@ async function refreshDjVoices() {
     setStatus(el.djStatus, voices.length ? `${voices.length} voix du système ✔` : 'Aucune voix chargée pour le moment…');
     return;
   }
-  if (!dj.apiKey) { setStatus(el.djStatus, 'Colle d\'abord ta clé ElevenLabs pour lister tes voix.'); return; }
+  if (!dj.apiKey) { setStatus(el.djStatus, `Colle d'abord ta clé ${ENGINES[dj.engine]?.label || dj.engine} pour lister les voix.`); return; }
   setStatus(el.djStatus, 'Chargement des voix…');
   try {
     const voices = await dj.listVoices();
@@ -503,17 +533,18 @@ function fillVoiceSelect(voices, currentId, onPick, labelFn = (v) => v.name) {
 $('#dj-save-key').onclick = () => {
   dj.apiKey = el.djKey.value.trim();
   dj.save();
-  setStatus(el.djStatus, 'Clé enregistrée ✔');
+  setStatus(el.djStatus, 'Clé enregistrée ✔ (uniquement dans ton navigateur + synchro compte)');
   if (dj.apiKey) refreshDjVoices();
 };
 $('#dj-refresh-voices').onclick = refreshDjVoices;
-el.djEngine.onchange = () => { dj.engine = el.djEngine.value; dj.save(); refreshDjVoices(); };
+el.djEngine.onchange = () => { dj.engine = el.djEngine.value; dj.save(); refreshEngineFields(); refreshDjVoices(); };
+el.djRegion.onchange = () => { dj.azureRegion = el.djRegion.value.trim() || 'westeurope'; dj.save(); };
 el.djVoice.onchange = () => {
   if (dj.engine === 'browser') dj.sysVoice = el.djVoice.value;
   else dj.voiceId = el.djVoice.value;
   dj.save();
 };
-el.djModel.onchange = () => { dj.model = el.djModel.value.trim() || 'eleven_multilingual_v2'; dj.save(); };
+el.djModel.onchange = () => { dj.model = el.djModel.value.trim() || dj.model; dj.save(); };
 el.djFreq.onchange = () => { dj.frequency = +el.djFreq.value; dj.save(); };
 el.djEnabled.onchange = () => { dj.enabled = el.djEnabled.checked; dj.save(); toast(dj.enabled ? '🎙️ Animateur activé' : 'Animateur désactivé'); };
 el.djJingles.onchange = () => { dj.jingles = el.djJingles.checked; dj.save(); };

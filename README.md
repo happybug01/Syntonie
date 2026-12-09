@@ -106,6 +106,21 @@ Scopes utilisés : `streaming`, lecture/modification de la lecture, playlists pr
 
 > ⚠️ Le bouton lecture du navigateur doit rester sur l'onglet Syntonie pour le lecteur Spotify. Si le SDK n'est pas dispo (compte non Premium), l'app bascule automatiquement sur les extraits 30 s.
 
+## 🎙️ Plusieurs moteurs de voix IA (modale « Antenne »)
+
+Toutes les clés restent dans le navigateur (synchronisées avec le compte Syntonie) ; toutes les API passent en CORS depuis le navigateur :
+
+| Moteur | Clé | Gratuit | Notes |
+|---|---|---|---|
+| **ElevenLabs** | `xi-…` (elevenlabs.io → Profile → API Keys) | 10 000 car./mois | qualité studio + **jingles Sound Generation** mis en cache |
+| **Google Cloud TTS** | clé API Google Cloud (console.cloud.google.com, API Text-to-Speech activée) | ~1 000 000 car./mois (Neural2/Studio) | voix FR listées automatiquement (fr-FR-Neural2-*, Studio-*) |
+| **Azure Speech** | clé d'abonnement + région (portal.azure.com, ressource Speech) | 500 000 car./mois | voix FR Neural (Denise, Henri, Alain…) via SSML |
+| **OpenAI TTS** | `sk-…` (platform.openai.com) | payant | voix alloy/nova/echo…, modèles tts-1 / tts-1-hd |
+| **Deepgram Aura** | clé Deepgram (console.deepgram.com) | 200 $ offerts | voix Aura (plutôt anglophones) |
+| **Voix du navigateur** | aucune | illimité, 100 % local | `speechSynthesis`, repli automatique de tous les moteurs |
+
+Si un moteur devient indisponible (quota atteint, compte free désactivé, réseau), Syntonie bascule automatiquement sur la voix du navigateur + un **jingle 100 % local (WebAudio)** pour la session. Les sons déjà générés restent en cache (local ~3 Mo + cloud via le compte) et sont rejoués gratuitement.
+
 ## 🟣 Deezer (compte connecté = playlists privées + Flow + lecture intégrale Premium)
 
 Sans config, Deezer marche déjà avec un simple lien de playlist publique (extraits 30 s via l'API publique, en JSONP car api.deezer.com n'ouvre pas les CORS).
