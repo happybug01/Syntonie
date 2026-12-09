@@ -59,14 +59,17 @@ jobs:
           mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses > /dev/null
           echo "sdkmanager licenses rc=$?"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;36.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;36.0.0" > /tmp/sdk.log 2>&1
           echo "sdkmanager install rc=$?"
+          tail -5 /tmp/sdk.log
           curl -sSL https://services.gradle.org/distributions/gradle-8.10.2-bin.zip -o /tmp/gradle.zip
           sudo unzip -q /tmp/gradle.zip -d /opt
           echo "/opt/gradle-8.10.2/bin" >> "$GITHUB_PATH"
           cd android
-          /opt/gradle-8.10.2/bin/gradle :app:assembleDebug --no-daemon --stacktrace
+          /opt/gradle-8.10.2/bin/gradle :app:assembleDebug --no-daemon > /tmp/build.log 2>&1
           echo "gradle rc=$?"
+          tail -30 /tmp/build.log
+          cp /tmp/build.log ../build-log.txt
           ls -la app/build/outputs/apk/debug/ 2>/dev/null || echo "PAS D'APK"
           cd ..
           if [ -f android/app/build/outputs/apk/debug/app-debug.apk ]; then
