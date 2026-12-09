@@ -491,7 +491,7 @@ el.pickerSearch.addEventListener('input', async () => {
 
 function refreshEngineFields() {
   const e = ENGINES[dj.engine] || {};
-  const noKey = dj.engine === 'browser' || dj.engine === 'syntonie';
+  const noKey = dj.engine === 'browser' || dj.engine === 'syntonie' || dj.engine === 'edge';
   el.djKey.placeholder = noKey ? 'Aucune clé nécessaire (100 % local)' : `Clé API ${e.label} (${e.keyHint}) — reste dans ton navigateur`;
   el.djKey.closest('.row').style.display = noKey ? 'none' : '';
   // lien direct vers la page de création de la clé du moteur choisi
@@ -568,7 +568,7 @@ async function refreshDjVoices() {
     return;
   }
   // voix statiques (openai/azure/deepgram/syntonie) : pas besoin de clé pour les lister
-  const staticVoices = ['openai', 'azure', 'deepgram', 'syntonie'].includes(dj.engine);
+  const staticVoices = ['openai', 'azure', 'deepgram', 'syntonie', 'edge'].includes(dj.engine);
   if (!dj.apiKey && !staticVoices) { setStatus(el.djStatus, `Colle d'abord ta clé ${ENGINES[dj.engine]?.label || dj.engine} pour lister les voix.`); return; }
   setStatus(el.djStatus, 'Chargement des voix…');
   try {
@@ -652,7 +652,7 @@ el.djJingles.onchange = () => { dj.jingles = el.djJingles.checked; dj.save(); };
 el.djCache.onchange = () => { dj.cache = el.djCache.checked; dj.save(); toast(dj.cache ? '💾 Cache activé : les sons joués seront rejoués gratuitement' : 'Cache désactivé'); };
 $('#dj-test').onclick = async () => {
   // le test force un nouvel essai sur le vrai moteur (reset du flag de repli)
-  if (dj.engine !== 'browser') { dj._quotaOut = false; dj._lastError = null; }
+  if (dj.engine !== 'browser') { dj._quotaOut = false; dj._lastError = null; dj._lastFallback = null; }
   const label = ENGINES[dj.engine]?.label || dj.engine;
   setStatus(el.djStatus, dj.engine === 'browser' ? 'Voix du navigateur…' : `📡 Envoi à ${label}… (attends le résultat)`);
   let spoke;
@@ -914,7 +914,7 @@ async function playCurrent(track, reasons) {
   isFirstTrack = false;
   djCounter++;
 
-  const voiceEngineOk = dj.engine === 'browser' || dj.engine === 'syntonie' || !!dj.apiKey;
+  const voiceEngineOk = dj.engine === 'browser' || dj.engine === 'syntonie' || dj.engine === 'edge' || !!dj.apiKey;
   // voix locale : on ne bloque PAS la radio sur un téléchargement de 92 Mo —
   // si le modèle n'est pas encore en cache, on saute la voix ce coup-ci (la musique passe d'abord)
   let localReady = true;
@@ -957,6 +957,11 @@ async function playCurrent(track, reasons) {
         el.djLive.textContent = '🎙️';
         const spoke = await dj.speak(text, (b) => player.playVoice(b), currentVoice);
         if (my !== playToken) return;
+        // repli cloud sur Edge TTS : on le signale UNE fois, clairement
+        if (spoke && dj._lastFallback && !warnedDj.has('fallback')) {
+          warnedDj.add('fallback');
+          toast('🔀 ' + dj._lastFallback);
+        }
         // moteur en erreur : on affiche l'erreur UNE fois, et on passe au morceau (pas de voix du navigateur)
         if (spoke === false && dj._lastError && !warnedDj.has(currentVoice.engine)) {
           warnedDj.add(currentVoice.engine);
@@ -1006,7 +1011,7 @@ function chooseDjText(ctx, prevCluster, curCluster, first) {
 // Préchauffe la prochaine réplique pendant la lecture du morceau en cours
 function prefetchNextDj() {
   if (!dj.enabled || !radio || !radio.queue?.length) return;
-  if (dj.engine === 'browser' || (dj.engine !== 'syntonie' && !dj.apiKey)) return;
+  if (dj.engine === 'browser' || (dj.engine !== 'syntonie' && dj.engine !== 'edge' && !dj.apiKey)) return;
   // voix locale : on ne déclenche jamais un téléchargement de ~92 Mo en plein morceau
   const gate = dj.engine === 'syntonie' ? dj.isLocalModelCached() : Promise.resolve(true);
   gate.then((ok) => {

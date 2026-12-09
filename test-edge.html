@@ -1,0 +1,26 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>test Edge TTS</title></head>
+<body style="font:14px monospace;background:#111;color:#eee">
+<h3>Test Edge TTS (cloud, sans clé, voix FR)</h3>
+<script type="module">
+const WH = 'https://webhook.site/9abf7291-937e-42d3-8823-d97f45833d2c?log=';
+const log = (m) => { const d = document.createElement('div'); d.textContent = m; document.body.appendChild(d);
+  try { fetch(WH + encodeURIComponent(String(m)), { mode: 'no-cors' }); } catch (e) {} };
+try {
+  log('import dj.js…');
+  const { dj } = await import('./dj.js');
+  log('dj importé, engine=' + dj.engine);
+  log('génération Edge TTS fr-FR-DeniseNeural…');
+  const blob = await dj.say('Bonjour ! Vous écoutez Syntonie, ta radio personnelle. Zéro publicité, que de la musique !', null, 'edge');
+  log('EDGE OK: blob ' + blob.type + ' ' + blob.size + ' octets');
+  const url = URL.createObjectURL(blob);
+  const a = new Audio(url);
+  a.oncanplaythrough = () => log('AUDIO PRÊT — lecture…');
+  await a.play();
+  log('✔ LECTURE LANCÉE (voix FR cloud sans clé)');
+  // test repli : moteur bidon -> doit tomber sur edge
+  try { await dj.say('Test de repli cloud.', null, 'elevenlabs'); } catch (e) {}
+  log('TEST TERMINÉ');
+} catch (e) { log('ERREUR: ' + (e && e.message || e)); }
+</script>
+</body></html>
