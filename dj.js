@@ -455,6 +455,21 @@ export const dj = {
     } catch { return null; }
   },
 
+  // ---------- prefetch : génère la réplique EN AVANCE (pendant la musique en cours) ----------
+  // Elle est mise en cache : au prochain morceau, speak() la trouve instantanément.
+  async warm(text, voiceOverride) {
+    const eng = voiceOverride?.engine || this.engine;
+    if (eng === 'browser' || !text || this._quotaOut) return; // navigateur = déjà instantané
+    if (!this.keys[eng]) return;
+    try {
+      await this.say(text, voiceOverride); // say() met en cache (local + cloud)
+      this._quotaOut = false;
+    } catch (e) {
+      this._quotaOut = true;
+      console.warn('Prefetch ' + eng + ' KO:', e.message);
+    }
+  },
+
   // ---------- parole unifiée (avec bascule gratuite si quota épuisé) ----------
   async speak(text, playBlob, voiceOverride) {
     const eng = voiceOverride?.engine || this.engine;

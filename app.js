@@ -865,11 +865,7 @@ async function playCurrent(track, reasons) {
       if (seg === 'voice' || seg === 'both') {
         const prevCluster = radio?.previous ? radio.clusterOf(radio.previous) : null;
         const curCluster = radio ? radio.clusterOf(track) : null;
-        let text;
-        if (first) text = dj.introLine(ctx);
-        else if (prevCluster && curCluster && prevCluster !== curCluster && Math.random() < 0.5)
-          text = dj.transitionLine({ ...ctx, cluster: curCluster });
-        else text = Math.random() < 0.22 ? dj.imagingLine(ctx) : dj.nextLine(ctx);
+        const text = chooseDjText(ctx, prevCluster, curCluster, first);
         if (my !== playToken) return;
         el.djLive.textContent = '🎙️';
         await dj.speak(text, (b) => player.playVoice(b), currentVoice);
@@ -884,6 +880,7 @@ async function playCurrent(track, reasons) {
   if (my !== playToken) return;
   player.playTrack(track).then(() => {
     if (my !== playToken) return;
+    prefetchNextDj(); // préchauffe la réplique suivante pendant la musique
     // continuité d'antenne : on reprend à la position sauvegardée…
     if (resumePositionMs > 1000 && (!track.durationMs || resumePositionMs < track.durationMs - 5000)) {
       player.seek(resumePositionMs);
@@ -901,6 +898,33 @@ async function playCurrent(track, reasons) {
     toast('Lecture impossible pour ce morceau, suivant…');
     radio?.next();
   });
+}
+
+// Choisit la réplique du DJ pour un morceau, de façon DÉTERMINISTE (hash artiste+titre)
+// -> le prefetch pendant le morceau précédent tombe toujours sur le bon cache.
+function chooseDjText(ctx, prevCluster, curCluster, first) {
+  if (first) return dj.introLine(ctx);
+  let h = 0;
+  for (const c of String(ctx.artist + '|' + ctx.title)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  if (prevCluster && curCluster && prevCluster !== curCluster && h % 2 === 0)
+    return dj.transitionLine({ ...ctx, cluster: curCluster });
+  return h % 100 < 22 ? dj.imagingLine(ctx) : dj.nextLine(ctx);
+}
+
+// Préchauffe la prochaine réplique pendant la lecture du morceau en cours
+function prefetchNextDj() {
+  if (!dj.enabled || !radio || !radio.queue?.length) return;
+  if (dj.engine === 'browser' || !dj.apiKey) return;
+  const next = radio.queue[0];
+  if (!next) return;
+  const prevCluster = radio.current ? radio.clusterOf(radio.current) : null;
+  const ctx = {
+    station: currentRadioName, radioName: currentRadioName, animator: currentAnimator,
+    playlist: playlistLabel, tracksCount: radio.profile?.count || 0,
+    artist: next.artist, title: next.title, reasons: [],
+  };
+  const text = chooseDjText(ctx, prevCluster, radio.clusterOf(next), false);
+  dj.warm(text, currentVoice); // feu-et-oubli : met en cache pour le prochain morceau
 }
 
 // ============================================================
