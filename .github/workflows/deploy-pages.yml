@@ -52,18 +52,22 @@ jobs:
           set +e
           sudo apt-get install -y -qq unzip >/dev/null 2>&1
           export ANDROID_HOME=/opt/android-sdk
-          echo "JAVA_HOME=$JAVA_HOME"
-          java -version
+          echo "JAVA_HOME=$JAVA_HOME"; java -version 2>&1
           mkdir -p "$ANDROID_HOME/cmdline-tools"
           curl -sSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/ct.zip
           unzip -q /tmp/ct.zip -d "$ANDROID_HOME/cmdline-tools"
           mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses > /dev/null
+          echo "sdkmanager licenses rc=$?"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;36.0.0"
+          echo "sdkmanager install rc=$?"
           curl -sSL https://services.gradle.org/distributions/gradle-8.10.2-bin.zip -o /tmp/gradle.zip
           sudo unzip -q /tmp/gradle.zip -d /opt
+          echo "/opt/gradle-8.10.2/bin" >> "$GITHUB_PATH"
           cd android
-          /opt/gradle-8.10.2/bin/gradle :app:assembleDebug --no-daemon
+          /opt/gradle-8.10.2/bin/gradle :app:assembleDebug --no-daemon --stacktrace
+          echo "gradle rc=$?"
+          ls -la app/build/outputs/apk/debug/ 2>/dev/null || echo "PAS D'APK"
           cd ..
           if [ -f android/app/build/outputs/apk/debug/app-debug.apk ]; then
             cp android/app/build/outputs/apk/debug/app-debug.apk Syntonie.apk
@@ -72,10 +76,12 @@ jobs:
             SIZE=$(stat -c%s Syntonie.apk)
             SHA=$(sha256sum Syntonie.apk | cut -d' ' -f1)
             printf '{"versionCode": %s, "versionName": "%s", "size": %s, "sha256": "%s", "minSdk": 24, "url": "https://happybug01.github.io/Syntonie/Syntonie.apk"}\n' "$VC" "$VN" "$SIZE" "$SHA" > version.json
-            echo "APK prêt : v$VN (code $VC)"
+            echo "APK prêt : v$VN (code $VC, $SIZE o)"
           else
-            echo "⚠️ build APK a échoué — le site sera déployé sans Syntonie.apk"
+            echo "⚠️ build APK a echoue — site déployé sans Syntonie.apk"
           fi
+          rm -rf android/.gradle android/build android/app/build
+          echo "build dirs nettoyés"
 
       - name: Upload du site (racine du dépôt)
         uses: actions/upload-pages-artifact@v3
