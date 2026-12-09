@@ -541,13 +541,24 @@ async function refreshDjVoices() {
     setStatus(el.djStatus, voices.length ? `${voices.length} voix du système ✔` : 'Aucune voix chargée pour le moment…');
     return;
   }
-  if (!dj.apiKey) { setStatus(el.djStatus, `Colle d'abord ta clé ${ENGINES[dj.engine]?.label || dj.engine} pour lister les voix.`); return; }
+  // voix statiques (openai/azure/deepgram/syntonie) : pas besoin de clé pour les lister
+  const staticVoices = ['openai', 'azure', 'deepgram', 'syntonie'].includes(dj.engine);
+  if (!dj.apiKey && !staticVoices) { setStatus(el.djStatus, `Colle d'abord ta clé ${ENGINES[dj.engine]?.label || dj.engine} pour lister les voix.`); return; }
   setStatus(el.djStatus, 'Chargement des voix…');
   try {
     const voices = await dj.listVoices();
     fillVoiceSelect(voices, dj.voiceId, (id) => { dj.voiceId = id; }, v => `${v.name}${v.language ? ' · ' + v.language : ''}${v.accent ? ' (' + v.accent + ')' : ''}`);
-    setStatus(el.djStatus, `${voices.length} voix trouvées ✔`);
-  } catch (e) { setStatus(el.djStatus, e.message, true); }
+    setStatus(el.djStatus, `${voices.length} voix ✔`);
+  } catch (e) {
+    // ElevenLabs/Google sans clé valide : repli sur la liste statique si dispo
+    if (staticVoices || dj.engine === 'google') {
+      try {
+        const voices = await dj.listVoices().catch(() => null) || [];
+        if (voices.length) { fillVoiceSelect(voices, dj.voiceId, (id) => { dj.voiceId = id; }); setStatus(el.djStatus, `${voices.length} voix (liste intégrée) ✔`); return; }
+      } catch { /* ignore */ }
+    }
+    setStatus(el.djStatus, e.message, true);
+  }
 }
 
 function fillVoiceSelect(voices, currentId, onPick, labelFn = (v) => v.name) {
