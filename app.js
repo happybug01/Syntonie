@@ -1,7 +1,7 @@
 // ============================================================
 // app.js — câblage de l'interface
 // ============================================================
-import { spotify, deezer, apple, youtube, soundcloud, amazon, parseImport, resolveList, DEMO_TRACKS, fmtTime } from './platforms.js';
+import { spotify, deezer, apple, youtube, soundcloud, amazon, qobuz, boomplay, tidal, parseImport, resolveList, DEMO_TRACKS, fmtTime } from './platforms.js';
 import { createRadio, STATIONS } from './radio.js';
 import { Player } from './player.js';
 import { dj, PERSONAS } from './dj.js';
@@ -15,6 +15,7 @@ const el = {
   statusApple: $('#status-apple'), statusFile: $('#status-file'),
   statusYoutube: $('#status-youtube'), statusSoundcloud: $('#status-soundcloud'), statusAmazon: $('#status-amazon'),
   inputYoutube: $('#input-youtube'), inputSoundcloud: $('#input-soundcloud'), inputAmazon: $('#input-amazon'),
+  statusMore: $('#status-more'), inputMore: $('#input-more'),
   inputDeezer: $('#input-deezer'), inputApple: $('#input-apple'),
   btnDeezerConnect: $('#btn-deezer-connect'), btnDeezerAppid: $('#btn-deezer-appid'),
   picker: $('#playlist-picker'), pickerTitle: $('#picker-title'),
@@ -77,7 +78,7 @@ function stationNameFor(label, kind = 'playlist') {
   ];
   return pick(patterns)();
 }
-const platformFor = (id) => (id === 'spotify' && !spotify.hasToken() ? deezer : ({ spotify, deezer, apple, youtube, soundcloud, amazon }[id] || deezer));
+const platformFor = (id) => (id === 'spotify' && !spotify.hasToken() ? deezer : ({ spotify, deezer, apple, youtube, soundcloud, amazon, qobuz, boomplay, tidal }[id] || deezer));
 
 function saveRadio(platformObj, tracks, label, name, animator) {
   const prev = getRadios().find(r => r.platform === platformObj.id && r.label === label);
@@ -340,6 +341,30 @@ $('#btn-amazon-go').onclick = async () => {
     if (!tracks.length) throw new Error('Aucun morceau reconnu.');
     startRadio(amazon, tracks, name);
   } catch (e) { setStatus(el.statusAmazon, e.message, true); }
+};
+
+// ============================================================
+// BOOMPLAY · TIDAL · QOBUZ (carte groupée)
+// ============================================================
+$('#btn-more-go').onclick = async () => {
+  const v = el.inputMore.value.trim();
+  if (!v) return;
+  setStatus(el.statusMore, 'Analyse…');
+  try {
+    let platformObj, res;
+    if (/qobuz\.com/i.test(v)) {
+      platformObj = qobuz;
+      res = await qobuz.linkTracks(v);
+    } else if (/tidal\.com|boomplay\.com/i.test(v) && !/\s[-–—]\s/.test(v)) {
+      throw new Error('Les liens TIDAL/Boomplay ne contiennent qu\'un ID interne (pas de titre lisible) — colle plutôt la liste « Artiste — Titre » copiée depuis l\'app, ou importe un fichier CSV.');
+    } else {
+      platformObj = /tidal/i.test(v) ? tidal : (/boomplay/i.test(v) ? boomplay : qobuz);
+      const cb = (i, n) => setStatus(el.statusMore, `Résolution ${i}/${n}…`);
+      res = await platformObj.tracksFromList(v, cb);
+    }
+    if (!res.tracks.length) throw new Error('Aucun morceau trouvé.');
+    startRadio(platformObj, res.tracks, res.name);
+  } catch (e) { setStatus(el.statusMore, e.message, true); }
 };
 
 // ============================================================

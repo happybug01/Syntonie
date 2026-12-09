@@ -83,6 +83,7 @@ L'app est un **site web installable (PWA)** : manifest + service worker + icône
 | **YouTube Music** | Un ou plusieurs liens vidéo (`watch?v=`, `youtu.be`, `music.youtube.com`) ou liste « Artiste — Titre » | Titre via oEmbed YouTube (CORS ok) → extrait 30 s via Deezer/iTunes |
 | **SoundCloud** | Liens de morceaux (`soundcloud.com/artiste/titre`), sets (`/sets/…`, best-effort) ou liste collée | Titre via oEmbed SoundCloud (CORS `*`) → extrait 30 s via Deezer/iTunes |
 | **Amazon Music** | Liste « Artiste — Titre » copiée depuis l'app (pas d'API publique) ou fichier | Extraits 30 s via Deezer/iTunes |
+| **Boomplay · TIDAL · Qobuz** | Lien **Qobuz** album/artiste (le slug du lien est lu) ou liste « Artiste — Titre » | Lien Qobuz → album/artiste retrouvé via Deezer ; extraits 30 s via Deezer/iTunes |
 | **Fichier** | CSV / TXT / JSON (export SongShift, Soundiiz, Exportify…) | Extraits 30 s |
 | **Démo** | Un clic, aucun compte | Extraits 30 s |
 

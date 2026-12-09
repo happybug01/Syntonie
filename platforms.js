@@ -876,6 +876,77 @@ export const amazon = {
   },
 };
 
+// Plateforme "liste collée" générique (pas d'API publique navigateur)
+function listPlatform(id, label) {
+  return {
+    id, label,
+    async tracksFromList(text, onProgress) {
+      const items = parseImport(text);
+      if (!items.length) throw new Error(`Colle ta liste au format « Artiste — Titre » (une par ligne) — ou importe un fichier CSV exporté, ou un lien Qobuz album/artiste.`);
+      const tracks = await resolveList(items, onProgress);
+      return { name: `${label} · ${tracks.length} morceaux`, tracks: tracks.map(t => ({ ...t, platform: id })) };
+    },
+    async discover(seeds, excludeIds) {
+      const out = await deezer.discover(seeds, excludeIds);
+      return out.map(t => ({ ...t, platform: id }));
+    },
+  };
+}
+
+export const boomplay = listPlatform('boomplay', 'Boomplay');
+export const tidal = listPlatform('tidal', 'TIDAL');
+
+// ============================================================
+// QOBUZ — l'API officielle exige une clé ; on exploite le slug des
+// liens publics (qobuz.com/fr-fr/album|artist/<slug>/<id>) pour
+// retrouver l'album/artiste via Deezer → extraits 30 s + métadonnées.
+// ============================================================
+export const qobuz = {
+  id: 'qobuz',
+  label: 'Qobuz',
+
+  _slugQuery(url) {
+    const m = url.match(/qobuz\.com\/[a-z]{2}-[a-z]{2}\/(album|artist|playlist|track)\/([^/?#]+)/i);
+    if (!m) return null;
+    const slug = decodeURIComponent(m[2]).replace(/-\d+$/, '');
+    return { kind: m[1].toLowerCase(), q: slug.replace(/-/g, ' ').replace(/\s+/g, ' ').trim() };
+  },
+
+  async linkTracks(url) {
+    const p = this._slugQuery(url);
+    if (!p || !p.q) throw new Error('Lien Qobuz non reconnu (attendu : qobuz.com/fr-fr/album|artist/<nom>/<id>). Astuce : colle la liste « Artiste — Titre » ou importe un fichier.');
+    if (p.kind === 'album' || p.kind === 'playlist' || p.kind === 'track') {
+      const r = await dzApi('/search/album?q=' + encodeURIComponent(p.q) + '&limit=5');
+      const alb = (r.data || [])[0];
+      if (!alb) throw new Error('Album Qobuz introuvable — colle plutôt la liste des morceaux.');
+      const tr = await dzApi(`/album/${alb.id}/tracks?limit=200`);
+      const tracks = (tr.data || []).map(t => deezer._normalize(t));
+      await deezer._attachGenres(tracks);
+      return { name: `${alb.title} — ${alb.artist?.name || ''} (Qobuz)`, tracks: tracks.map(t => ({ ...t, platform: 'qobuz' })) };
+    }
+    // artist
+    const r = await dzApi('/search/artist?q=' + encodeURIComponent(p.q) + '&limit=5');
+    const art = (r.data || [])[0];
+    if (!art) throw new Error('Artiste Qobuz introuvable — colle plutôt la liste des morceaux.');
+    const tr = await dzApi(`/artist/${art.id}/top?limit=50`);
+    const tracks = (tr.data || []).map(t => deezer._normalize(t));
+    await deezer._attachGenres(tracks);
+    return { name: `${art.name} (Qobuz)`, tracks: tracks.map(t => ({ ...t, platform: 'qobuz' })) };
+  },
+
+  async tracksFromList(text, onProgress) {
+    const items = parseImport(text);
+    if (!items.length) throw new Error('Colle un lien Qobuz (album/artiste) ou une liste « Artiste — Titre » par ligne.');
+    const tracks = await resolveList(items, onProgress);
+    return { name: `Qobuz · ${tracks.length} morceaux`, tracks: tracks.map(t => ({ ...t, platform: 'qobuz' })) };
+  },
+
+  async discover(seeds, excludeIds) {
+    const out = await deezer.discover(seeds, excludeIds);
+    return out.map(t => ({ ...t, platform: 'qobuz' }));
+  },
+};
+
 // ============================================================
 // Import de fichier / liste texte + résolution automatique
 // ============================================================

@@ -160,6 +160,7 @@ input[type='range']::-moz-range-thumb {
 .plogo.youtube   { background: linear-gradient(135deg, #ff0000, #b30000); }
 .plogo.soundcloud { background: linear-gradient(135deg, #ff5500, #cc3700); }
 .plogo.amazon    { background: linear-gradient(135deg, #00a8e1, #146eb4); }
+.plogo.more      { background: linear-gradient(135deg, #6366f1, #0ea5e9); }
 .plogo.demo    { background: var(--grad); box-shadow: 0 6px 18px rgba(139, 124, 246, 0.4); }
 .card h2 { font-size: 1.05rem; font-weight: 600; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .badge {
