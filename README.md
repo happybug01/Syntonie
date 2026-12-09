@@ -49,7 +49,7 @@ Ce que l'APK fait **en plus** du site :
 |---|---|
 | 🎧 Lecture en arrière-plan | écran éteint, appli quittée — service média natif (ExoPlayer + WakeLock) |
 | 🔒 Écran verrouillé / Bluetooth / Android Auto | contrôles média natifs (MediaSession) |
-| 🏠 Widget écran d'accueil | morceau en cours + lecture / suivant depuis l'accueil |
+| 🏠 Widgets écran d'accueil | **4×2 now-playing** (pochette, radio, titre/artiste, lecture + suivant) et **mini 2×1** lecture/pause en un geste — design sombre arrondi, sobre et minimaliste |
 | 📤 Partager → Syntonie | recevez n'importe quel lien musique dans l'app (intent Android) |
 | 💾 Hors-ligne | extraits 30 s téléchargés en cache local |
 | 🗣️ Voix IA 100 % hors-ligne | TTS système français intégré, aucune clé API requise |
@@ -201,4 +201,3 @@ Modèle ElevenLabs par défaut : `eleven_multilingual_v2` (très bon en françai
 ```
 
 Site : aucune dépendance, aucun build — HTML + ES modules purs.
-
