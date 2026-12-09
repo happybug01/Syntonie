@@ -41,6 +41,12 @@ jobs:
           "
           ls -la icon*.png
 
+      - name: Clé debug stable (cache) — sinon chaque build CI est signé différemment et les mises à jour in-app échouent
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/.android/debug.keystore
+          key: syntonie-debug-keystore-v1
+
       - name: Java 21 (Temurin)
         uses: actions/setup-java@v4
         with:
