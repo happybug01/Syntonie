@@ -218,16 +218,19 @@
           </svg>
           <img id="np-art" alt="Pochette" src="">
         </div>
-        <canvas id="viz" width="640" height="80"></canvas>
+        <div class="np-meta">
+          <span class="chip static" id="src-badge">—</span>
+        </div>
         <h3 id="np-title">—</h3>
         <p id="np-artist">—</p>
-        <p id="np-why" class="why"></p>
+        <p id="np-why" class="why hidden"></p>
+        <canvas id="viz" width="640" height="64"></canvas>
 
         <div class="controls">
-          <button class="ctl" id="btn-dislike" title="Pas fan (↓)">👎</button>
+          <button class="ctl small" id="btn-dislike" title="Pas fan (↓)">👎</button>
           <button class="ctl play" id="btn-playpause" title="Lecture / Pause (espace)">⏸</button>
-          <button class="ctl" id="btn-skip" title="Morceau suivant (→)">⏭</button>
-          <button class="ctl" id="btn-like" title="J'aime (↑)">👍</button>
+          <button class="ctl small" id="btn-skip" title="Morceau suivant (→)">⏭</button>
+          <button class="ctl small" id="btn-like" title="J'aime (↑)">👍</button>
         </div>
         <div class="progress">
           <span id="time-cur">0:00</span>
@@ -243,7 +246,6 @@
             <option value="youtube">▶ YouTube intégral</option>
             <option value="preview">⏱ Extraits 30 s</option>
           </select>
-          <span class="chip static" id="src-badge">—</span>
         </div>
       </div>
 

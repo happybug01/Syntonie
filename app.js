@@ -683,8 +683,11 @@ function renderNowPlaying(t, reasons) {
   el.npTitle.textContent = t.title;
   el.npArtist.textContent = t.artist + (t.album ? ' · ' + t.album : '');
   el.npWhy.textContent = reasons?.length ? 'Pourquoi ce morceau : ' + reasons.slice(0, 3).join(' · ') : '';
+  el.npWhy.classList.toggle('hidden', !reasons?.length);
   el.btnLike.classList.toggle('active', liked.has(t.id));
   setRing(0);
+  el.seek.value = 0;
+  el.seek.style.background = 'rgba(255,255,255,0.12)';
   document.title = '📻 ' + t.title + ' — ' + t.artist;
 }
 
@@ -860,7 +863,12 @@ player.on('tick', () => {
   el.timeCur.textContent = fmtTime(p);
   el.timeDur.textContent = fmtTime(d);
   if (d && document.activeElement !== el.seek) el.seek.value = Math.round((p / d) * 1000);
-  if (d) setRing(p / d);
+  if (d) {
+    const r = Math.min(1, p / d);
+    setRing(r);
+    // remplissage de la barre de progression
+    el.seek.style.background = `linear-gradient(90deg, var(--accent) ${r * 100}%, rgba(255,255,255,0.12) ${r * 100}%)`;
+  }
   if (Date.now() - lastStateSave > 5000) { lastStateSave = Date.now(); scheduleSaveState(); } // position toutes les 5 s
 });
 player.on('play', () => {
