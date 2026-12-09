@@ -90,6 +90,7 @@ object Store {
     val arr = JSONArray(prefs(ctx).getString("liked", "[]") ?: "[]")
     return (0 until arr.length()).map { arr.getString(it) }.toMutableSet()
   }
+  fun isLiked(ctx: Context, id: String): Boolean = likedIds(ctx).contains(id)
   fun toggleLike(ctx: Context, id: String): Boolean {
     val s = likedIds(ctx)
     val now = if (s.contains(id)) { s.remove(id); false } else { s.add(id); true }

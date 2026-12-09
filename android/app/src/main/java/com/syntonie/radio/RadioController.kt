@@ -2,6 +2,7 @@ package com.syntonie.radio
 
 import android.content.Context
 import com.syntonie.Controller
+import com.syntonie.Widgets
 import com.syntonie.NowPlayingWidget
 import com.syntonie.PlayerService
 import com.syntonie.model.Profile
@@ -180,7 +181,7 @@ class RadioController(val ctx: Context) {
     Controller.onEnded = { next() }
     // préremplit la file
     scope.launch { fill() }
-    NowPlayingWidget.refresh(ctx)
+    Widgets.refreshAll(ctx)
     Unit
   }
 }

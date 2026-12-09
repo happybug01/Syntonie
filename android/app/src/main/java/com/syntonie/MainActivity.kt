@@ -41,8 +41,17 @@ class MainActivity : AppCompatActivity() {
 
     // actions des widgets écran d'accueil
     when (intent?.action) {
-      "com.syntonie.WIDGET_PLAY" -> { Controller.toggle(); NowPlayingWidget.refresh(this); RadioWidget.refresh(this) }
-      "com.syntonie.WIDGET_SKIP" -> { Controller.radio?.voice?.stop(); Controller.radio?.skip(); NowPlayingWidget.refresh(this); RadioWidget.refresh(this) }
+      "com.syntonie.WIDGET_PLAY" -> { Controller.toggle(); Widgets.refreshAll(this) }
+      "com.syntonie.WIDGET_SKIP" -> { Controller.radio?.voice?.stop(); Controller.radio?.skip(); Widgets.refreshAll(this) }
+      "com.syntonie.WIDGET_LIKE" -> { Controller.radio?.like(); Widgets.refreshAll(this) }
+      "com.syntonie.WIDGET_OPEN_RADIO" -> {
+        val id = intent.getStringExtra("radioId")
+        val rec = id?.let { rid -> Store.getRadios(this).firstOrNull { it.id == rid } }
+        if (rec != null) {
+          RadioActivity.launch(this, rec.platform, rec.label, Store.seedsFromJson(rec.seedsJson), rec.name, rec.animator)
+        }
+        Widgets.refreshAll(this)
+      }
     }
 
     // retour OAuth Spotify
@@ -57,6 +66,7 @@ class MainActivity : AppCompatActivity() {
   }
 
   private fun refreshRadios() {
+    Widgets.refreshAll(this)
     val radios = Store.getRadios(this)
     b.radiosList.layoutManager = LinearLayoutManager(this)
     b.radiosList.adapter = RadioAdapter(radios) { rec ->

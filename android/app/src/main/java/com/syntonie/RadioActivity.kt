@@ -60,10 +60,11 @@ class RadioActivity : AppCompatActivity() {
     b.btnShare.setOnClickListener { shareRadio() }
     b.btnDownload.setOnClickListener { downloadQueue() }
     b.btnPlay.setOnClickListener { Controller.toggle(); refreshPlayBtn() }
-    b.btnSkip.setOnClickListener { rc.voice.stop(); rc.skip() }
+    b.btnSkip.setOnClickListener { rc.voice.stop(); rc.skip(); Widgets.refreshAll(this) }
     b.btnLike.setOnClickListener {
       val liked = rc.like()
       Toast.makeText(this, if (liked) "👍 Aimé !" else "👍 retiré", Toast.LENGTH_SHORT).show()
+      Widgets.refreshAll(this)
     }
     b.btnDislike.setOnClickListener { rc.dislike() }
     b.seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
@@ -105,7 +106,7 @@ class RadioActivity : AppCompatActivity() {
     } else b.npWhy.visibility = android.view.View.GONE
     b.seek.progress = 0
     refreshPlayBtn()
-    NowPlayingWidget.refresh(this)
+    Widgets.refreshAll(this)
   }
 
   private fun renderQueue(q: List<Track>) {

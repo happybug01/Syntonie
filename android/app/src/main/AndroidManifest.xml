@@ -64,6 +64,23 @@
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/radio_widget_info"/>
     </receiver>
 
+    <!-- grand lecteur 4×3 -->
+    <receiver android:name=".BigPlayerWidget" android:exported="true">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/player_widget_info"/>
+    </receiver>
+
+    <!-- liste « Mes radios » 4×3 -->
+    <receiver android:name=".RadiosWidget" android:exported="true">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/radios_widget_info"/>
+    </receiver>
+    <service android:name=".RadiosWidgetService" android:permission="android.permission.BIND_REMOTEVIEWS"/>
+
     <!-- résultats d'installation PackageInstaller + nettoyage après remplacement de l'app -->
     <receiver android:name=".InstallReceiver" android:exported="false">
       <intent-filter>

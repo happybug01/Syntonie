@@ -43,7 +43,7 @@ class LaunchTest {
   fun widgetLayoutsInflate() {
     val ctx = org.robolectric.RuntimeEnvironment.getApplication()
     val inf = android.view.LayoutInflater.from(ctx)
-    for (layout in listOf(R.layout.widget_nowplaying, R.layout.widget_radio)) {
+    for (layout in listOf(R.layout.widget_nowplaying, R.layout.widget_radio, R.layout.widget_player_big, R.layout.widget_radios, R.layout.item_widget_radio)) {
       val v = inf.inflate(layout, null, false)
       println("WIDGET OK: $layout root=${v.javaClass.simpleName}")
     }

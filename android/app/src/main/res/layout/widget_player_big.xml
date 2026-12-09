@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:orientation="vertical" android:padding="16dp" android:background="@drawable/widget_bg"
+  android:layout_width="match_parent" android:layout_height="match_parent">
+
+  <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
+    android:layout_width="match_parent" android:layout_height="wrap_content">
+    <ImageView android:id="@+id/wArt" android:layout_width="84dp" android:layout_height="84dp"
+      android:scaleType="centerCrop" android:background="@drawable/widget_art_bg" android:clipToOutline="true"/>
+    <LinearLayout android:orientation="vertical" android:layout_width="0dp" android:layout_weight="1"
+      android:layout_height="wrap_content" android:layout_marginStart="14dp">
+      <TextView android:id="@+id/wRadio" android:text="SYNTONIE · EN DIRECT" android:textColor="@color/accent"
+        android:textSize="10sp" android:textStyle="bold" android:singleLine="true" android:ellipsize="end"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+      <TextView android:id="@+id/wTitle" android:text="Syntonie" android:textColor="@color/text"
+        android:textStyle="bold" android:textSize="17sp" android:singleLine="true" android:ellipsize="end"
+        android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp"/>
+      <TextView android:id="@+id/wArtist" android:text="ta radio perso" android:textColor="@color/muted"
+        android:textSize="12sp" android:singleLine="true" android:ellipsize="end"
+        android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp"/>
+    </LinearLayout>
+  </LinearLayout>
+
+  <LinearLayout android:orientation="horizontal" android:gravity="center"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp">
+    <ImageButton android:id="@+id/wLike" android:layout_width="44dp" android:layout_height="44dp"
+      android:src="@drawable/ic_heart" android:background="@drawable/widget_btn_bg"
+      android:contentDescription="J'aime" android:scaleType="center" android:padding="10dp"/>
+    <ImageButton android:id="@+id/wPlay" android:layout_width="56dp" android:layout_height="56dp"
+      android:src="@drawable/ic_play" android:background="@drawable/widget_btn_primary_bg"
+      android:contentDescription="Lecture / pause" android:scaleType="center" android:padding="13dp" android:layout_marginStart="18dp" android:layout_marginEnd="18dp"/>
+    <ImageButton android:id="@+id/wSkip" android:layout_width="44dp" android:layout_height="44dp"
+      android:src="@drawable/ic_next" android:background="@drawable/widget_btn_bg"
+      android:contentDescription="Morceau suivant" android:scaleType="center" android:padding="10dp"/>
+  </LinearLayout>
+</LinearLayout>

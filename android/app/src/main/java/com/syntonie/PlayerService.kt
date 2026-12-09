@@ -28,9 +28,11 @@ class PlayerService : MediaSessionService() {
       override fun onIsPlayingChanged(isPlaying: Boolean) {
         setWake(isPlaying)
         Controller.onPlayState(isPlaying)
+        Widgets.refreshAll(this@PlayerService)
       }
       override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
         Controller.onTrackChanged()
+        Widgets.refreshAll(this@PlayerService)
       }
       override fun onPlaybackStateChanged(state: Int) {
         if (state == Player.STATE_ENDED) Controller.onEnded()
@@ -99,7 +101,7 @@ object Controller {
     p.setMediaItem(MediaItem.Builder().setUri(url).setMediaMetadata(meta).build())
     p.prepare()
     p.playWhenReady = true
-    NowPlayingWidget.refresh(ctx)
+    Widgets.refreshAll(ctx)
   }
 
   fun toggle() { val p = player ?: return; if (p.isPlaying) p.pause() else p.play() }
