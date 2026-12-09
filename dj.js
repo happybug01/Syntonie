@@ -104,6 +104,29 @@ async function cloudSet(key, b64) {
   } catch { /* offline : le cache local suffit */ }
 }
 
+// mixe plusieurs blobs WAV (voix + bed) dans un OfflineAudioContext → Blob WAV
+async function mixWavBlobs(parts) {
+  const probe = new OfflineAudioContext(1, 1, 8000);
+  const bufs = [];
+  for (const p of parts) {
+    const ab = (await p.blob.arrayBuffer()).slice(0); // decodeAudioData détache le buffer
+    bufs.push({ buf: await probe.decodeAudioData(ab), gain: p.gain ?? 1 });
+  }
+  const sr = 22050;
+  const dur = Math.max(...bufs.map(x => x.buf.duration)) + 0.15;
+  const ctx = new OfflineAudioContext(1, Math.ceil(dur * sr), sr);
+  const out = ctx.createGain(); out.gain.value = 0.9; out.connect(ctx.destination);
+  for (const { buf, gain } of bufs) {
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = buf.sampleRate / sr; // resample
+    const g = ctx.createGain(); g.gain.value = gain;
+    src.connect(g); g.connect(out);
+    src.start(0);
+  }
+  return bufferToWavBlob(await ctx.startRendering());
+}
+
 // encode un Float32Array PCM en Blob WAV 16 bits (voix IA locale)
 function floatToWavBlob(samples, sampleRate) {
   const len = samples.length;
@@ -395,6 +418,25 @@ export const dj = {
       throw new Error('Deepgram : ' + msg);
     }
     return await r.blob(); // audio/mpeg
+  },
+
+  // ---------- jingle LOCAL : bed WebAudio + voix IA locale (Kokoro) qui dit le nom de la station ----------
+  // Utilisé quand le moteur courant est "syntonie" (ou en repli de Sound Generation).
+  async jingleLocal(radioName, genre) {
+    if (!this.jingles) return null;
+    const key = 'jingle-local:' + hashStr(radioName);
+    const hit = await this._cacheLookup(key);
+    if (hit) return b64ToBlob(hit, 'audio/wav');
+    let blob = await this.synthJingle(radioName); // bed seul par défaut
+    if (this.engine === 'syntonie') {
+      try {
+        const line = `${radioName} ! ${radioName} ! ${genre ? 'Le son ' + genre + ' est ici' : 'Ta radio, ta musique'} !`;
+        const voice = await this._saySyntonie(line, this.voiceId); // WAV, mis en cache aussi
+        blob = (await mixWavBlobs([{ blob: voice, gain: 1.0 }, { blob, gain: 0.4 }])) || blob;
+      } catch (e) { console.warn('jingle vocal local KO, bed seul :', e.message); }
+    }
+    if (blob && (this.cache || account.user)) { try { this._cacheStore(key, await blobToB64(blob)); } catch { /* ignore */ } }
+    return blob;
   },
 
   // ---------- jingle (ElevenLabs Sound Generation), mis en cache ----------

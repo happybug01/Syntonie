@@ -608,9 +608,11 @@ $('#dj-test').onclick = async () => {
   const used = dj._lastEngine === 'browser' ? 'voix du navigateur (repli)' : (ENGINES[dj._lastEngine || dj.engine]?.label || dj.engine);
   const v = dj.engine === 'browser' ? dj.sysVoice : dj.voiceId;
   setStatus(el.djStatus, `OK ✔ — moteur : ${used}${v ? ' · voix ' + v : ''}`);
-  if (dj.engine === 'elevenlabs' && dj.apiKey && dj.jingles) {
-    setStatus(el.djStatus, 'Génération du jingle…');
-    const jb = await dj.jingle('Syntonie', 'variété');
+  if (dj.jingles) {
+    setStatus(el.djStatus, 'Jingle…');
+    const jb = (dj.engine === 'elevenlabs' && dj.apiKey)
+      ? await dj.jingle('Syntonie', 'variété')
+      : await dj.jingleLocal('Syntonie', 'variété');
     if (jb) { setStatus(el.djStatus, 'Jingle… 🎶'); await player.playVoice(jb); }
   }
 };
@@ -862,7 +864,7 @@ async function playCurrent(track, reasons) {
       let seg = chooseSegment(first);
       // 1) jingle IA (ElevenLabs Sound Generation, mis en cache) — repli : jingle 100 % local WebAudio
       if (seg === 'jingle' || seg === 'both') {
-        const jb = await dj.jingle(currentRadioName, radio?.profile.topGenre) || await dj.synthJingle(currentRadioName);
+        const jb = await dj.jingle(currentRadioName, radio?.profile.topGenre) || await dj.jingleLocal(currentRadioName, radio?.profile.topGenre);
         if (jb) {
           if (my !== playToken) return;
           el.djLive.textContent = '🎶';
