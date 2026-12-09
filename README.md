@@ -12,50 +12,23 @@ Chaque playlist que tu écoutes devient **sa propre radio**, nommée d'après la
 
 ## ▶️ Lancer l'app
 
-```bash
-cd radio-perso
-python3 -m http.server 8000
-```
+👉 **https://happybug01.github.io/Syntonie/** — le site est en ligne (GitHub Pages, déploiement auto à chaque push via `.github/workflows/deploy-pages.yml`).
 
-Ouvre **http://localhost:8000/** dans ton navigateur.
-
-> Un serveur local est nécessaire (OAuth Spotify + modules ES). N'importe quel serveur statique fait l'affaire (`npx serve`, etc.). Pour la mettre en ligne : GitHub Pages, Netlify, Vercel… (gratuit, en déposant le dossier).
+En local pour développer : n'importe quel serveur statique à la racine du dépôt (`python3 -m http.server 8000` → http://localhost:8000/), nécessaire à cause d'OAuth Spotify + des modules ES.
 
 ## 👤 Compte Syntonie (synchro multi-appareils)
 
 Bouton **👤 Compte** en haut : crée un compte (e-mail + mot de passe) et tout se synchronise dans le cloud, pour changer d'appareil sans rien refaire :
 **tokens Spotify Premium, Client ID, clé ElevenLabs, voix, radios + état d'antenne, titres likés, historique, 👍/👎, réglages DJ**.
 
-Mise en place (gratuite, ~10 min) :
-1. Crée un projet sur [console.firebase.google.com](https://console.firebase.google.com) (tier gratuit Spark suffisant).
-2. **Authentication** → Sign-in method → activer **E-mail/Mot de passe** et/ou **Google** (bouton « Continuer avec Google » dans l'app). Pour Google : choisir un **e-mail de support** (Paramètres du projet → « E-mail de support du projet »), puis dans Authentication → **Settings → Authorized domains**, ajouter `happybug01.github.io` (sinon la popup est bloquée : `auth/unauthorized-domain`). Aucun client ID à créer : Firebase gère tout.
-3. **Firestore Database** → Créer en mode **production** → région `europe-west` → onglet **Règles**, colle (couvre le doc utilisateur ET le cache audio `audio/…`) :
-   ```
-   rules_version = '2';
-   service cloud.firestore {
-     match /databases/{database}/documents {
-       match /users/{userId}/{allPaths=**} {
-         allow read, write: if request.auth != null && request.auth.uid == userId;
-       }
-     }
-   }
-   ```
-   (chaque utilisateur ne voit que SES données — tokens Spotify, clé ElevenLabs, cache des voix : ne partage jamais ton compte)
-   > ℹ️ **Storage n'est pas nécessaire** : depuis 2024 il exige le plan payant Blaze. Le cache cloud des voix ElevenLabs passe par **Firestore** (gratuit, inclus dans Spark), sous forme de petits documents `users/{uid}/audio/{key}`.
-4. Paramètres du projet → « Vos applications » → ajoute une app **Web** → copie la `firebaseConfig`.
-5. Copie `firebase-config.example.js` en `firebase-config.js` et colle la config (laisse `YOUR_API_KEY` = mode local sans compte).
+J'ai fait (gratuit, tier Spark) : projet Firebase, Authentication e-mail/mot de passe + Google activés, domaine autorisé `happybug01.github.io`, Firestore en production avec règles « chacun ne lit/écrit que son propre doc `users/{uid}/…` » (le cache des voix passe par Firestore, pas par Storage qui exige le plan payant Blaze), et une app Web dont la config est dans `firebase-config.js` (`firebase-config.example.js` = modèle pour un déploiement local sans compte).
 
 Fonctionnement : l'app reste **local-first** (localStorage), chaque changement pousse vers Firestore (debounced 2 s) quand tu es connecté ; à la connexion sur un nouvel appareil, l'état cloud est rechargé puis l'app se rafraîchit. Sans Firebase configuré, tout marche en local comme avant.
 
-## 🚀 Déployer en ligne gratuitement — Cloudflare Pages (HTTPS auto)
+## 🚀 Déploiement — GitHub Pages (déjà en ligne)
 
-Le site est 100 % statique (`index.html` + modules + `_headers` + `_redirects` + icônes) :
+J'ai déployé sur **GitHub Pages** (pas Cloudflare Pages) : le site 100 % statique est servi depuis la racine du dépôt, avec déploiement automatique à chaque push sur `main` via `.github/workflows/deploy-pages.yml` (actions officielles `upload-pages-artifact` + `deploy-pages`, HTTPS auto). URL : **https://happybug01.github.io/Syntonie/** — PWA installable ✅, service worker ✅, appels API navigateur ✅. Redirect URI Spotify enregistrée : `https://happybug01.github.io/Syntonie/`.
 
-1. Compte sur [dash.cloudflare.com](https://dash.cloudflare.com) → **Pages** → « Create a project » → « Upload assets » (ou branche un repo Git) → sélectionne le dossier `radio-perso/` entier.
-2. **Avant d'uploader** : remplis `firebase-config.js` avec ta config Firebase (sinon l'app reste en mode local sans compte).
-3. Déploiement terminé → URL `https://<projet>.pages.dev` **en HTTPS automatique** (PWA installable ✅, service worker ✅, ElevenLabs/Spotify/iTunes/Deezer appellent l'API depuis le navigateur ✅).
-4. Dashboard Spotify de ton app → Settings → **Redirect URI** = `https://<projet>.pages.dev/` (HTTPS obligatoire hors localhost).
-5. Domaine perso plus tard : achat ~2–10 €/an (Cloudflare Registrar, Porkbun) → Pages → Custom domains → Cloudflare gère le certificat HTTPS. Évite freehosting.com (pas de HTTPS fiable) et les sous-domaines gratuits non garantis SSL.
 **Voix ElevenLabs mises en cache dans le cloud (Firestore, 100 % gratuit)** : chaque voix/jingle généré est stocké comme document `users/{uid}/audio/{hash}` quand tu es connecté à ton compte. Sur un autre appareil, la même annonce est **lue depuis le cloud au lieu d'être regénérée** → le forfait gratuit de 10 000 caractères/mois n'est presque jamais touché. Cache local LRU (~3 Mo) en complément. (Firebase Storage exigerait le plan payant Blaze — on ne l'utilise pas.)
 
 ## 📱 Site web (PWA) + APK Android natif — les deux ✅
@@ -106,12 +79,7 @@ Sources natives : `android/` (AGP 8.7.3, Kotlin, Media3 ExoPlayer). Build local 
 
 ## 🛠 Spotify (lecture intégrale Premium)
 
-**Un seul Client ID partagé suffit pour tous les utilisateurs** : crée UNE app sur <https://developer.spotify.com/dashboard> → **Create app** (« Syntonie ») → Settings → Redirect URIs :
-```
-https://happybug01.github.io/Syntonie/
-http://localhost:8000/
-```
-Copie le **Client ID** (public par design en PKCE — jamais le Client Secret) → colle-le dans `spotify-client-id.js` du dépôt → déployé pour tout le monde. Chaque utilisateur clique alors directement **« Se connecter »** et s'autorise avec **son propre compte Spotify** (Premium = lecture intégrale via le Web Playback SDK, extraits 30 s sinon). Le bouton « Client ID… » de l'app permet de surcharger localement.
+**Un seul Client ID partagé pour tous les utilisateurs** : j'ai créé UNE app « Syntonie » sur <https://developer.spotify.com/dashboard> avec les Redirect URIs `https://happybug01.github.io/Syntonie/` et `http://localhost:8000/`, et son **Client ID** (public par design en PKCE — jamais de Client Secret) est collé dans `spotify-client-id.js` à la racine du dépôt → déployé pour tout le monde. Chaque utilisateur clique directement **« Se connecter »** et s'autorise avec **son propre compte Spotify** (Premium = lecture intégrale via le Web Playback SDK, extraits 30 s sinon). Le bouton « Client ID… » de l'app permet de surcharger localement.
 
 > ⚠️ **Mode Development** = seules les 25 personnes ajoutées dans *Users and Access* peuvent se connecter. Pour un usage public : demande l'**Extended Quota** (formulaire dans le dashboard Spotify, scopes read + streaming — généralement approuvé vite).
 
@@ -150,7 +118,7 @@ Si un moteur devient indisponible (quota atteint, compte free désactivé, clé 
 
 Sans config, Deezer marche déjà avec un simple lien de playlist publique (extraits 30 s via l'API publique, en JSONP car api.deezer.com n'ouvre pas les CORS).
 
-Pour aller plus loin, crée **UNE app** sur <https://developers.deezer.com/> → **My Apps** → **Create App**, coche **Deezer** comme plateforme et mets l'URL du site (`https://happybug01.github.io/Syntonie/`) dans les domaines autorisés. Copie l'**Application ID** (public par design, le SDK gère l'OAuth — jamais de secret) → colle-le dans `deezer-app-id.js` (déployé pour tout le monde) **ou** chaque utilisateur peut le saisir via le bouton **« App ID… »** de la carte Deezer (stocké en localStorage + synchro compte). Chaque utilisateur clique ensuite **« Se connecter avec Deezer »** et s'autorise avec **son propre compte** :
+Pour aller plus loin, il faut **UNE app** sur <https://developers.deezer.com/> → **My Apps** → **Create App**, avec l'URL du site (`https://happybug01.github.io/Syntonie/`) dans les domaines autorisés. L'**Application ID** (public par design, le SDK gère l'OAuth — jamais de secret) va dans `deezer-app-id.js` à la racine du dépôt (déployé pour tout le monde) **ou** chaque utilisateur le saisit via le bouton **« App ID… »** de la carte Deezer (stocké en localStorage + synchro compte). Chaque utilisateur clique ensuite **« Se connecter avec Deezer »** et s'autorise avec **son propre compte** :
 
 > ⚠️ Deezer bloque parfois temporairement la création de nouvelles applications (« We're not accepting new application creation at this time ») — dans ce cas le mode lien de playlist publique continue de fonctionner sans compte, et l'App ID pourra être ajouté plus tard sans redéploiement.
 
@@ -216,17 +184,15 @@ Modèle ElevenLabs par défaut : `eleven_multilingual_v2` (très bon en françai
 4. **File infinie** — les 6 meilleurs candidats sont mis en file ; à chaque morceau terminé, le suivant est choisi et la file est re-remplie.
 5. **« Pourquoi ce morceau »** — l'app explique chaque choix (genre dominant, énergie proche, artiste déjà aimé…).
 
-## 📁 Fichiers
+## 📁 Fichiers (racine du dépôt)
 
 ```
-radio-perso/
-├── index.html      # écrans : connexion, playlists, radio
-├── styles.css      # thème sombre "radio"
-├── app.js          # câblage UI + contrôles + visualiseur + DJ
-├── platforms.js    # Spotify (OAuth PKCE + API), Deezer, Apple/iTunes, import, démo
-├── radio.js        # moteur : profil, scoring, file d'attente, stations, feedback
-├── dj.js           # DJ vocal ElevenLabs (TTS, voix au choix, répliques FR)
-└── player.js       # lecture musique + voix DJ (Spotify SDK ou extraits 30 s)
+├── index.html / styles.css / app.js   # site PWA (écrans, thème sombre "radio")
+├── platforms.js                       # Spotify (OAuth PKCE + API), Deezer, Apple/iTunes, YouTube, SoundCloud, import fichier, démo
+├── radio.js                           # moteur radio : profil, scoring, file, stations, feedback
+├── dj.js / player.js / account.js     # voix IA, lecture musique, compte Firebase
+├── android/                           # app Android native (Kotlin + Media3 ExoPlayer) + build CI APK
+└── .github/workflows/                 # deploy-pages.yml (GitHub Pages) + android.yml (release APK)
 ```
 
-Aucune dépendance, aucun build : HTML + ES modules purs.
+Site : aucune dépendance, aucun build — HTML + ES modules purs.
