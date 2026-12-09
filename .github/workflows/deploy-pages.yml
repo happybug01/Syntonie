@@ -23,10 +23,20 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Générer les icônes PNG depuis icon.svg (binaires non stockés dans le dépôt)
+        run: |
+          if command -v magick >/dev/null 2>&1; then IM=magick; else IM=convert; fi
+          "$IM" -background none icon.svg -resize 192x192 icon-192.png
+          "$IM" -background none icon.svg -resize 512x512 icon-512.png
+          "$IM" -background '#07070c' icon.svg -resize 410x410 -gravity center -extent 512x512 icon-512-maskable.png
+          ls -la icon*.png
+
       - name: Upload du site (racine du dépôt)
         uses: actions/upload-pages-artifact@v3
         with:
           path: '.'
+
       - name: Déploiement
         id: deployment
         uses: actions/deploy-pages@v4

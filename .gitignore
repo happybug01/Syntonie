@@ -8,3 +8,6 @@ android/**/*.iml
 android/captures/
 # Syntonie-latest.apk (copie locale de build)
 /Syntonie-latest.apk
+/icon-192.png
+/icon-512.png
+/icon-512-maskable.png
