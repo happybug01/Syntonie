@@ -175,7 +175,15 @@ $('#btn-copy-redirect').onclick = async () => {
 };
 $('#btn-save-client-id').onclick = () => {
   const v = el.inputClientId.value.trim();
-  if (!v) { el.statusModal.textContent = 'Colle ton Client ID.'; el.statusModal.classList.add('error'); return; }
+  if (!v) {
+    // champ vide = on efface l'override local et on retombe sur le Client ID partagé (committé)
+    localStorage.removeItem('rp.spotify.clientId');
+    spotify.clientId = spotify.defaultClientId;
+    account.touch();
+    el.statusModal.classList.remove('error');
+    el.statusModal.textContent = 'Override effacé ✔ — retour au Client ID partagé intégré à Syntonie.';
+    return;
+  }
   spotify.clientId = v;
   localStorage.setItem('rp.spotify.clientId', v);
   account.touch();

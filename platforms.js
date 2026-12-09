@@ -43,6 +43,7 @@ export const spotify = {
   id: 'spotify',
   label: 'Spotify',
   clientId: localStorage.getItem('rp.spotify.clientId') || SPOTIFY_CLIENT_ID, // défaut partagé (PKCE, public)
+  defaultClientId: SPOTIFY_CLIENT_ID, // pour réinitialiser l'override local
   market: 'FR',
 
   hasToken() {
