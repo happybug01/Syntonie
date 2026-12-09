@@ -418,6 +418,21 @@
 
 <div id="toast" class="toast hidden"></div>
 
+<!-- Popup d'installation : APK sur Android, PWA (ajout à l'écran d'accueil) ailleurs -->
+<div class="pop-overlay hidden" id="install-pop">
+  <div class="pop" role="dialog" aria-modal="true" aria-labelledby="install-pop-title">
+    <button class="pop-close" id="install-pop-x" aria-label="Fermer">✕</button>
+    <img class="pop-img" src="icon-512.png" alt="Syntonie" width="76" height="76">
+    <h3 id="install-pop-title">Installe Syntonie</h3>
+    <ul class="pop-args" id="install-pop-args"></ul>
+    <div class="pop-how" id="install-pop-how"></div>
+    <div class="pop-actions">
+      <a class="btn primary" id="install-pop-cta" href="#">Installer</a>
+      <button class="btn ghost" id="install-pop-close">Fermer</button>
+    </div>
+  </div>
+</div>
+
 <script type="module" src="app.js"></script>
 </body>
 </html>

@@ -403,6 +403,46 @@ input[type='range']::-moz-range-thumb {
 }
 @keyframes pop { from { opacity: 0; transform: scale(0.95) translateY(12px); } }
 .modal-box h3 { font-family: var(--font-display); font-size: 1.3rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 14px; }
+
+/* ---------- popup d'installation (APK Android / PWA) ---------- */
+.pop-overlay {
+  position: fixed; inset: 0; z-index: 80; padding: 18px;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(5, 5, 10, 0.66);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  animation: fadeIn 0.22s ease;
+}
+.pop {
+  position: relative; width: 100%; max-width: 430px; max-height: 88vh; overflow-y: auto;
+  text-align: center;
+  background: linear-gradient(180deg, rgba(26, 26, 40, 0.95), rgba(14, 14, 22, 0.97));
+  border: 1px solid rgba(139, 124, 246, 0.35);
+  border-radius: 24px; padding: 26px 24px 22px;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.65), 0 0 60px rgba(139, 124, 246, 0.12);
+  animation: pop 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+.pop-img {
+  width: 76px; height: 76px; border-radius: 20px; margin-bottom: 12px;
+  box-shadow: 0 10px 30px rgba(139, 124, 246, 0.35);
+}
+.pop h3 { font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 12px; }
+.pop-args { list-style: none; text-align: left; margin: 0 0 14px; display: grid; gap: 7px; }
+.pop-args li { font-size: 0.86rem; color: var(--text); line-height: 1.45; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); border-radius: 11px; padding: 8px 12px; }
+.pop-args li .ico { margin-right: 8px; }
+.pop-how { font-size: 0.79rem; color: var(--muted); line-height: 1.65; text-align: left; background: rgba(139, 124, 246, 0.08); border-radius: 12px; padding: 10px 13px; margin-bottom: 16px; }
+.pop-how b { color: #cbc2ff; font-weight: 600; }
+.pop-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.pop-actions .btn.primary { background: var(--grad); }
+.pop-close {
+  position: absolute; top: 12px; right: 12px; width: 34px; height: 34px;
+  border-radius: 50%; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.06);
+  color: var(--muted); font-size: 0.85rem; cursor: pointer;
+}
+.pop-close:hover { color: var(--text); background: rgba(255, 255, 255, 0.12); }
+@media (max-width: 640px) {
+  .pop-overlay { align-items: flex-end; padding: 0; }
+  .pop { max-width: none; border-radius: 24px 24px 0 0; padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px)); }
+}
 .howto { margin: 0 0 16px 18px; color: var(--muted); font-size: 0.87rem; line-height: 1.8; }
 .howto li { margin-bottom: 4px; }
 .howto a { color: #a5b4fc; }
