@@ -107,7 +107,9 @@ Scopes utilisés : `streaming`, lecture/modification de la lecture, playlists pr
 
 Sans config, Deezer marche déjà avec un simple lien de playlist publique (extraits 30 s via l'API publique, en JSONP car api.deezer.com n'ouvre pas les CORS).
 
-Pour aller plus loin, crée **UNE app** sur <https://developers.deezer.com/> → **My Apps** → **Create App**, coche **Deezer** comme plateforme et mets l'URL du site (`https://happybug01.github.io/Syntonie/`) dans les domaines autorisés. Copie l'**Application ID** (public par design, le SDK gère l'OAuth — jamais de secret) → colle-le dans `deezer-app-id.js` → déployé pour tout le monde. Chaque utilisateur clique ensuite **« Se connecter avec Deezer »** et s'autorise avec **son propre compte** :
+Pour aller plus loin, crée **UNE app** sur <https://developers.deezer.com/> → **My Apps** → **Create App**, coche **Deezer** comme plateforme et mets l'URL du site (`https://happybug01.github.io/Syntonie/`) dans les domaines autorisés. Copie l'**Application ID** (public par design, le SDK gère l'OAuth — jamais de secret) → colle-le dans `deezer-app-id.js` (déployé pour tout le monde) **ou** chaque utilisateur peut le saisir via le bouton **« App ID… »** de la carte Deezer (stocké en localStorage + synchro compte). Chaque utilisateur clique ensuite **« Se connecter avec Deezer »** et s'autorise avec **son propre compte** :
+
+> ⚠️ Deezer bloque parfois temporairement la création de nouvelles applications (« We're not accepting new application creation at this time ») — dans ce cas le mode lien de playlist publique continue de fonctionner sans compte, et l'App ID pourra être ajouté plus tard sans redéploiement.
 
 - **Playlists privées** et bibliothèque perso (les mêmes que dans l'app Deezer),
 - **🌊 Flow** : la radio perso officielle de l'utilisateur, passée dans le moteur Syntonie (clustering + enchaînement + animateur IA),

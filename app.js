@@ -16,7 +16,7 @@ const el = {
   statusYoutube: $('#status-youtube'), statusSoundcloud: $('#status-soundcloud'), statusAmazon: $('#status-amazon'),
   inputYoutube: $('#input-youtube'), inputSoundcloud: $('#input-soundcloud'), inputAmazon: $('#input-amazon'),
   inputDeezer: $('#input-deezer'), inputApple: $('#input-apple'),
-  btnDeezerConnect: $('#btn-deezer-connect'),
+  btnDeezerConnect: $('#btn-deezer-connect'), btnDeezerAppid: $('#btn-deezer-appid'),
   picker: $('#playlist-picker'), pickerTitle: $('#picker-title'),
   pickerSearch: $('#picker-search'), pickerList: $('#picker-list'),
   stationTitle: $('#station-title'), stationSub: $('#station-sub'),
@@ -211,7 +211,7 @@ el.btnDeezerConnect.onclick = async () => {
   setStatus(el.statusDeezer, '');
   try {
     if (!deezer.appId) {
-      setStatus(el.statusDeezer, 'App ID Deezer non configuré (deezer-app-id.js) — sinon colle juste un lien de playlist publique.', true);
+      setStatus(el.statusDeezer, 'Deezer bloque temporairement la création de nouvelles applications — en attendant, colle un lien de playlist publique ci-dessus (zéro config ✅). Pour les playlists privées + Flow + lecture intégrale Premium : crée une app sur developers.deezer.com dès que c\'est rouvert, puis colle l\'Application ID via le bouton « App ID… ».', true);
       return;
     }
     if (!deezer.hasSession()) {
@@ -241,6 +241,18 @@ el.btnDeezerConnect.onclick = async () => {
   } catch (e) {
     setStatus(el.statusDeezer, e.message, true);
   }
+};
+
+// App ID Deezer saisi manuellement (localStorage) — utile quand Deezer rouvre les créations d'apps
+el.btnDeezerAppid.onclick = () => {
+  const v = prompt('Application ID Deezer (developers.deezer.com → My Apps → Create App). Public par design, aucun secret :', deezer.appId || '');
+  if (v === null) return;
+  const t = v.trim();
+  if (!t) { localStorage.removeItem('rp.deezer.appId'); deezer.appId = ''; toast('App ID Deezer effacé'); return; }
+  deezer.appId = t;
+  localStorage.setItem('rp.deezer.appId', t);
+  account.touch();
+  setStatus(el.statusDeezer, 'App ID enregistré ✔ — bouton « Se connecter avec Deezer » disponible.');
 };
 
 $('#btn-deezer-go').onclick = async () => {
