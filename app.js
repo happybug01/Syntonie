@@ -610,14 +610,17 @@ el.djJingles.onchange = () => { dj.jingles = el.djJingles.checked; dj.save(); };
 el.djCache.onchange = () => { dj.cache = el.djCache.checked; dj.save(); toast(dj.cache ? '💾 Cache activé : les sons joués seront rejoués gratuitement' : 'Cache désactivé'); };
 $('#dj-test').onclick = async () => {
   // le test force un nouvel essai sur le vrai moteur (reset du flag de repli)
-  if (dj.engine !== 'browser') dj._quotaOut = false;
-  setStatus(el.djStatus, 'Voix…');
+  if (dj.engine !== 'browser') { dj._quotaOut = false; dj._lastError = null; }
+  const label = ENGINES[dj.engine]?.label || dj.engine;
+  setStatus(el.djStatus, dj.engine === 'browser' ? 'Voix du navigateur…' : `📡 Envoi à ${label}… (attends le résultat)`);
   try {
     await dj.speak('Bonjour ! Vous écoutez ta radio personnelle. Ici, zéro publicité — que de la musique !', (b) => player.playVoice(b));
   } catch (e) { setStatus(el.djStatus, e.message, true); return; }
   const used = dj._lastEngine === 'browser' ? 'voix du navigateur (repli)' : (ENGINES[dj._lastEngine || dj.engine]?.label || dj.engine);
   const v = dj.engine === 'browser' ? dj.sysVoice : dj.voiceId;
-  setStatus(el.djStatus, `OK ✔ — moteur : ${used}${v ? ' · voix ' + v : ''}`);
+  // si le moteur payant a échoué, on affiche la VRAIE erreur au lieu de juste « repli »
+  const err = (dj._lastEngine === 'browser' && dj.engine !== 'browser' && dj._lastError) ? ` ⚠️ ${dj._lastError}` : '';
+  setStatus(el.djStatus, `OK ✔ — moteur : ${used}${v ? ' · voix ' + v : ''}${err}`, !!err);
   if (dj.jingles) {
     setStatus(el.djStatus, 'Jingle…');
     const jb = (dj.engine === 'elevenlabs' && dj.apiKey)

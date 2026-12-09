@@ -70,6 +70,7 @@ const CACHE_BUDGET = 3_000_000; // ~3 Mo de base64 (~2,2 Mo d'audio)
 const hashStr = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return 'h' + (h >>> 0).toString(36); };
 const cacheLoad = () => { try { return JSON.parse(localStorage.getItem(CACHE_KEY)) || { entries: {}, total: 0 }; } catch { return { entries: {}, total: 0 }; } };
 function cacheGet(key) { const e = cacheLoad().entries[key]; return e ? e.b64 : null; }
+function cacheDel(key) { try { const c = cacheLoad(); if (c.entries[key]) { c.total -= c.entries[key].size; delete c.entries[key]; localStorage.setItem(CACHE_KEY, JSON.stringify(c)); } } catch { /* ignore */ } }
 function cacheSet(key, b64) {
   try {
     const c = cacheLoad();
@@ -199,7 +200,8 @@ export const dj = {
   frequency: +(localStorage.getItem('rp.dj.freq') || 1),   // 1 = chaque morceau
   jingles: localStorage.getItem('rp.dj.jingles') !== '0',   // jingles IA activés par défaut
   cache: localStorage.getItem('rp.dj.cache') !== '0',       // cache local des sons joués (rejeu gratuit)
-  _outEngines: {},                                          // moteurs indisponibles -> voix navigateur (par moteur)
+  _outEngines: {},
+  _lastError: null,   // dernière erreur du moteur (affichée dans la modale)                                          // moteurs indisponibles -> voix navigateur (par moteur)
   get _quotaOut() { return !!this._outEngines[this.engine]; },
   set _quotaOut(v) { if (v) this._outEngines[this.engine] = true; else delete this._outEngines[this.engine]; },
 
@@ -307,7 +309,10 @@ export const dj = {
     const model = this.models[eng] || (ENGINES[eng]?.model?.[1] || ENGINES[eng]?.model?.[0]) || DEFAULT_MODEL;
     const cacheKey = 'tts:' + eng + '|' + hashStr(voice + '|' + model + '|' + text);
     const hit = await this._cacheLookup(cacheKey);
-    if (hit) return b64ToBlob(hit);
+    if (hit) {
+      try { const b = b64ToBlob(hit); if (b.size > 200) return b; } catch { /* entrée corrompue */ }
+      cacheDel(cacheKey); // on régénère proprement ci-dessous
+    }
     // le moteur a besoin de SA clé : on passe par les setters temporaires
     const blob = await {
       elevenlabs: () => this._withEngine(eng, key, model, () => this._sayElevenLabs(text, voice)),
@@ -317,6 +322,7 @@ export const dj = {
       deepgram:   () => this._withEngine(eng, key, model, () => this._sayDeepgram(text, voice)),
       syntonie:   () => this._saySyntonie(text, voice),
     }[eng]();
+    if (!blob || blob.size < 200) throw new Error((ENGINES[eng]?.label || eng) + ' a renvoyé une réponse vide (' + (blob?.size || 0) + ' octets)');
     if (this.cache || account.user) { try { this._cacheStore(cacheKey, await blobToB64(blob)); } catch { /* ignore */ } }
     return blob;
   },
@@ -545,7 +551,8 @@ export const dj = {
       // erreur du moteur demandé (quota, compte bloqué, réseau…) -> repli navigateur pour CE moteur
       this._outEngines[eng] = true;
       this._lastEngine = 'browser';
-      console.warn((ENGINES[eng]?.label || eng) + ' indisponible (' + e.message + ') -> voix du navigateur');
+      this._lastError = (ENGINES[eng]?.label || eng) + ' : ' + e.message;
+      console.warn(this._lastError + ' -> voix du navigateur');
       return this._speakBrowser(text, sysVoice);
     }
   },
