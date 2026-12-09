@@ -151,7 +151,7 @@ export const spotify = {
       for (const p of r.items || []) {
         if (!p) continue;
         out.push({
-          id: p.id, name: p.name, count: p.tracks.total,
+          id: p.id, name: p.name, count: p.tracks?.total ?? '—',
           cover: p.images?.[0]?.url || p.images?.[1]?.url || '',
           owner: p.owner?.display_name || '',
         });
@@ -164,7 +164,7 @@ export const spotify = {
   async searchPlaylists(q) {
     const r = await this.api('/search?q=' + encodeURIComponent(q) + '&type=playlist&limit=20');
     return (r.playlists?.items || []).filter(Boolean).map(p => ({
-      id: p.id, name: p.name, count: p.tracks.total,
+      id: p.id, name: p.name, count: p.tracks?.total ?? '—',
       cover: p.images?.[0]?.url || '', owner: p.owner?.display_name || '',
     }));
   },
@@ -191,17 +191,17 @@ export const spotify = {
       id: 'spotify:' + t.id,
       platform: 'spotify',
       title: t.name,
-      artist: t.artists.map(a => a.name).join(', '),
-      artistId: t.artists[0]?.id || t.artists[0]?.name,
-      album: t.album.name,
-      albumArt: t.album.images?.[0]?.url || t.album.images?.[1]?.url || '',
-      durationMs: t.duration_ms,
+      artist: (t.artists || []).map(a => a.name).join(', ') || 'Inconnu',
+      artistId: t.artists?.[0]?.id || t.artists?.[0]?.name || t.artists?.[0]?.name,
+      album: t.album?.name || '',
+      albumArt: t.album?.images?.[0]?.url || t.album?.images?.[1]?.url || '',
+      durationMs: t.duration_ms || 0,
       uri: t.uri,
       previewUrl: t.preview_url || '',
       externalUrl: t.external_urls?.spotify || '',
       genres: [],
       popularity: t.popularity ?? null,
-      year: t.album.release_date ? +t.album.release_date.slice(0, 4) : null,
+      year: t.album?.release_date ? +String(t.album.release_date).slice(0, 4) : null,
       features: null,
     };
   },
