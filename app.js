@@ -25,7 +25,7 @@ const el = {
   viz: $('#viz'), npTitle: $('#np-title'), npArtist: $('#np-artist'), npWhy: $('#np-why'),
   btnPlay: $('#btn-playpause'), btnSkip: $('#btn-skip'), btnLike: $('#btn-like'), btnDislike: $('#btn-dislike'),
   volume: $('#volume'), seek: $('#seek'), timeCur: $('#time-cur'), timeDur: $('#time-dur'),
-  playbackMode: $('#playback-mode'), srcBadge: $('#src-badge'),
+  playbackMode: $('#playback-mode'), playbackModeHome: $('#playback-mode-home'), srcBadge: $('#src-badge'),
   stationChips: $('#station-chips'), queueList: $('#queue-list'), nowCluster: $('#now-cluster'),
   profilePanel: $('#profile-panel'), profileGenres: $('#profile-genres'), profileStats: $('#profile-stats'),
   modal: $('#modal-spotify'), redirectUri: $('#redirect-uri'), inputClientId: $('#input-client-id'),
@@ -872,17 +872,25 @@ player.on('play', () => {
 player.on('pause', () => { el.btnPlay.textContent = '▶'; el.artWrap.classList.remove('playing'); });
 
 // ---------- source audio (auto / YouTube intégral / extraits 30 s) ----------
-el.playbackMode.value = localStorage.getItem('rp.playback') || 'auto';
-el.playbackMode.onchange = () => {
-  localStorage.setItem('rp.playback', el.playbackMode.value);
-  account.touch();
-  const msg = {
-    auto: '🔀 Source auto : Premium si dispo, sinon YouTube intégral gratuit, sinon extrait 30 s',
-    youtube: '▶ Lecture intégrale via YouTube (gratuit, sans compte)',
-    preview: '⏱ Extraits 30 s uniquement',
-  }[el.playbackMode.value];
-  toast(msg);
+// Deux sélecteurs (accueil + écran radio) synchronisés via rp.playback
+const PLAYBACK_MSGS = {
+  auto: '🔀 Source auto : Premium si dispo, sinon YouTube intégral gratuit, sinon extrait 30 s',
+  youtube: '▶ Morceaux entiers via YouTube (gratuit, sans compte) — idéal sans Premium',
+  preview: '⏱ Extraits 30 s uniquement',
 };
+function setPlaybackMode(v, announce) {
+  localStorage.setItem('rp.playback', v);
+  if (el.playbackMode.value !== v) el.playbackMode.value = v;
+  if (el.playbackModeHome && el.playbackModeHome.value !== v) el.playbackModeHome.value = v;
+  account.touch();
+  if (announce) toast(PLAYBACK_MSGS[v]);
+}
+el.playbackMode.value = localStorage.getItem('rp.playback') || 'auto';
+el.playbackMode.onchange = () => setPlaybackMode(el.playbackMode.value, true);
+if (el.playbackModeHome) {
+  el.playbackModeHome.value = el.playbackMode.value;
+  el.playbackModeHome.onchange = () => setPlaybackMode(el.playbackModeHome.value, true);
+}
 
 // ---------- PWA : service worker + installation ----------
 if ('serviceWorker' in navigator) {
