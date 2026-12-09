@@ -35,6 +35,7 @@ const el = {
   djFreq: $('#dj-freq'), djEnabled: $('#dj-enabled'), djStatus: $('#dj-status'), djLive: $('#dj-live'),
   djEngine: $('#dj-engine'), djJingles: $('#dj-jingles'), djCache: $('#dj-cache'), djQuota: $('#dj-quota'),
   djRegionRow: $('#dj-region-row'), djRegion: $('#dj-region'), djModelRow: $('#dj-model-row'),
+  djKeyLink: $('#dj-key-link'),
   accModal: $('#modal-account'), accStatus: $('#acc-status'), accSync: $('#acc-sync'),
   accFirebaseNote: $('#acc-firebase-note'), btnAccount: $('#btn-account'),
 };
@@ -490,6 +491,14 @@ function refreshEngineFields() {
   const noKey = dj.engine === 'browser' || dj.engine === 'syntonie';
   el.djKey.placeholder = noKey ? 'Aucune clé nécessaire (100 % local)' : `Clé API ${e.label} (${e.keyHint}) — reste dans ton navigateur`;
   el.djKey.closest('.row').style.display = noKey ? 'none' : '';
+  // lien direct vers la page de création de la clé du moteur choisi
+  if (el.djKeyLink) {
+    if (e.keyUrl) {
+      el.djKeyLink.href = e.keyUrl;
+      el.djKeyLink.textContent = `🔑 ${e.keyUrlLabel || 'Créer ma clé ' + e.label} ↗`;
+      el.djKeyLink.classList.remove('hidden');
+    } else el.djKeyLink.classList.add('hidden');
+  }
   el.djRegionRow.classList.toggle('hidden', !e.region);
   if (e.region) el.djRegion.value = dj.azureRegion;
   // champ modèle : utile pour elevenlabs / openai / deepgram

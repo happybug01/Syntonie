@@ -410,6 +410,8 @@ input[type='range']::-moz-range-thumb {
 }
 .dj-toggle { display: block; margin-top: 14px; font-size: 0.9rem; cursor: pointer; user-select: none; }
 .hint { font-size: 0.78rem; color: var(--muted); margin-top: 10px; line-height: 1.55; }
+.hint a { color: #a5b4fc; }
+.hint a:hover { color: #c7d2fe; }
 .dj-toggle input { accent-color: var(--accent); margin-right: 8px; width: 15px; height: 15px; }
 
 .toast {

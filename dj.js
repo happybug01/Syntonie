@@ -18,11 +18,16 @@ const DEFAULT_MODEL = 'eleven_multilingual_v2';
 // clé API côté client uniquement (jamais de secret serveur).
 // ============================================================
 export const ENGINES = {
-  elevenlabs: { label: 'ElevenLabs', keyHint: 'xi-…', note: '10 000 car./mois gratuits', jingles: true },
-  google:     { label: 'Google Cloud TTS', keyHint: 'AIza…', note: '~1 000 000 car./mois gratuits (voix Neural2/Studio FR)' },
-  azure:      { label: 'Azure Speech', keyHint: 'clé d’abonnement', note: '500 000 car./mois gratuits', region: true },
-  openai:     { label: 'OpenAI TTS', keyHint: 'sk-…', note: 'payant (tts-1 / tts-1-hd)', model: ['tts-1', 'tts-1-hd'] },
-  deepgram:   { label: 'Deepgram Aura', keyHint: 'clé Deepgram', note: '200 $ de crédit offert (voix Aura, plutôt EN)' },
+  elevenlabs: { label: 'ElevenLabs', keyHint: 'xi-…', note: '10 000 car./mois gratuits', jingles: true,
+    keyUrl: 'https://elevenlabs.io/app/settings/api-keys', keyUrlLabel: 'Créer ma clé ElevenLabs' },
+  google:     { label: 'Google Cloud TTS', keyHint: 'AIza…', note: '~1 000 000 car./mois gratuits (voix Neural2/Studio FR)',
+    keyUrl: 'https://console.cloud.google.com/apis/credentials', keyUrlLabel: 'Créer ma clé Google Cloud (API Text-to-Speech à activer)' },
+  azure:      { label: 'Azure Speech', keyHint: 'clé d’abonnement', note: '500 000 car./mois gratuits', region: true,
+    keyUrl: 'https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices', keyUrlLabel: 'Créer ma ressource Azure Speech (clé dans « Keys and Endpoint »)' },
+  openai:     { label: 'OpenAI TTS', keyHint: 'sk-…', note: 'payant (tts-1 / tts-1-hd)', model: ['tts-1', 'tts-1-hd'],
+    keyUrl: 'https://platform.openai.com/api-keys', keyUrlLabel: 'Créer ma clé OpenAI' },
+  deepgram:   { label: 'Deepgram Aura', keyHint: 'clé Deepgram', note: '200 $ de crédit offert (voix Aura, plutôt EN)',
+    keyUrl: 'https://console.deepgram.com/', keyUrlLabel: 'Créer ma clé Deepgram' },
   syntonie:   { label: 'Voix Syntonie (IA locale)', note: 'gratuit, sans clé, 100 % local — modèle ~90 Mo téléchargé une fois (Kokoro/KokoroJS, voix FR ff_siwis)' },
   browser:    { label: 'Voix du navigateur', note: 'gratuit, sans clé, 100 % local' },
 };
