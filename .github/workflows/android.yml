@@ -1,4 +1,4 @@
-name: 📱 Build APK Android
+name: Build APK Android
 
 on:
   push:
@@ -15,41 +15,45 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - name: Java 21
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
 
-      - uses: android-actions/setup-android-sdk@v3
+      - name: Android SDK
+        uses: android-actions/setup-android-sdk@v3
         with:
           api-level: 36
           build-tools: 36.0.0
           accept-android-sdk-licenses: true
 
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 8.10.2
+      - name: Gradle 8.10.2
+        run: |
+          curl -sSL https://services.gradle.org/distributions/gradle-8.10.2-bin.zip -o /tmp/gradle.zip
+          sudo unzip -q /tmp/gradle.zip -d /opt
+          echo "/opt/gradle-8.10.2/bin" >> "$GITHUB_PATH"
 
-      - name: Build APK (debug signé, installable)
+      - name: Build APK (debug signe, installable)
         working-directory: android
         run: gradle :app:assembleDebug --no-daemon
 
-      - name: Publier l'APK + version.json dans la release « apk »
+      - name: Publier APK + version.json dans la release apk
         working-directory: android
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -e
           cp app/build/outputs/apk/debug/app-debug.apk Syntonie.apk
           VC=$(grep -oE 'versionCode +[0-9]+' app/build.gradle | grep -oE '[0-9]+')
           VN=$(grep -oE 'versionName +"[^"]+"' app/build.gradle | sed -E 's/.*"([^"]+)".*/\1/')
           SIZE=$(stat -c%s Syntonie.apk)
           SHA=$(sha256sum Syntonie.apk | cut -d' ' -f1)
-          cat > version.json <<EOF
-          {"versionCode": $VC, "versionName": "$VN", "size": $SIZE, "sha256": "$SHA", "minSdk": 24, "url": "https://github.com/${{ github.repository }}/releases/download/apk/Syntonie.apk"}
-          EOF
-          gh release view apk >/dev/null 2>&1 || gh release create apk --title "📱 Syntonie APK" --notes "Build automatique de l'app Android native (debug signé, mise à jour in-app intégrée). Compatible Android 9+."
+          printf '{"versionCode": %s, "versionName": "%s", "size": %s, "sha256": "%s", "minSdk": 24, "url": "https://github.com/%s/releases/download/apk/Syntonie.apk"}\n' "$VC" "$VN" "$SIZE" "$SHA" "${{ github.repository }}" > version.json
+          gh release view apk >/dev/null 2>&1 || gh release create apk --title "Syntonie APK" --notes "Build auto de l'app Android native (debug signe, mise a jour in-app integree). Compatible Android 9+."
           gh release upload apk Syntonie.apk version.json --clobber
-          echo "APK publié : https://github.com/${{ github.repository }}/releases/latest/download/Syntonie.apk"
+          echo "APK publie : https://github.com/${{ github.repository }}/releases/latest/download/Syntonie.apk"
           echo "version.json : v$VN (code $VC, $SIZE octets)"
