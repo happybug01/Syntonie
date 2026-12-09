@@ -25,6 +25,16 @@ export class Player {
     this.audio.addEventListener('timeupdate', () => this.emit('tick'));
     this.audio.addEventListener('play', () => this.emit('play'));
     this.audio.addEventListener('pause', () => this.emit('pause'));
+    // repli CORS : si un extrait 30 s refuse le crossOrigin (CDN sans ACAO), on rejoue sans
+    // crossOrigin et on abandonne l'analyseur (visualiseur simulé) -> le son passe quand même
+    this.audio.addEventListener('error', () => {
+      if (this.audio.crossOrigin && this.audio.src && this.audio.error) {
+        const src = this.audio.src, wasPlaying = !this.audio.paused;
+        this._srcNode = null; // on ne pourra plus passer par MediaElementSource
+        this.audio.crossOrigin = null;
+        try { this.audio.src = src; if (wasPlaying || this._wantPlay) this.audio.play().catch(() => {}); } catch { /* ignore */ }
+      }
+    });
     // seek demandé avant que les métadonnées soient connues (ex. extraits 30 s)
     this._pendingSeekMs = null;
     this.audio.addEventListener('loadedmetadata', () => {
@@ -71,6 +81,7 @@ export class Player {
 
   playVoice(blob) {
     return new Promise((resolve) => {
+      if (this._voiceResolve) { const prev = this._voiceResolve; this._voiceResolve = null; prev(false); } // ne laisse jamais une promesse en suspens
       this._voiceResolve = resolve;
       let url = null;
       const cleanup = (ok) => { if (url) { try { URL.revokeObjectURL(url); } catch { /* ignore */ } } this._voiceResolve = null; resolve(ok); };
@@ -203,7 +214,7 @@ export class Player {
             playerVars: { controls: 0, disablekb: 1, rel: 0, modestbranding: 1, playsinline: 1, iv_load_policy: 3 },
             events: {
               onReady: (e) => { clearTimeout(timer); res(e.target); },
-              onError: () => { clearTimeout(timer); },
+              onError: (e) => { clearTimeout(timer); rej(new Error('YT player erreur ' + (e && e.data))); },
               onStateChange: (e) => {
                 const S = window.YT.PlayerState;
                 if (e.data === S.PLAYING) { this._ytPlaying = true; this._progressed = true; this.emit('play'); this.emit('tick'); }
@@ -238,10 +249,19 @@ export class Player {
     this._progressed = false;
     const pref = localStorage.getItem('rp.playback') || 'auto'; // 'auto' | 'youtube' | 'preview'
     if (pref !== 'youtube' && track.platform === 'spotify' && this.spotifyReady && track.uri) {
-      this.mode = 'spotify';
-      await this._spotifyApi.control('play-uris', { deviceId: this.deviceId, uris: [track.uri] });
-      this.emit('play');
-      return;
+      try {
+        this.mode = 'spotify';
+        await this._spotifyApi.control('play-uris', { deviceId: this.deviceId, uris: [track.uri] });
+        this.emit('play');
+        return;
+      } catch (e) {
+        // device envolé / pas Premium au niveau API -> repli YouTube/extrait au lieu de sauter le morceau
+        console.warn('Spotify play KO, repli :', e.message);
+        this.spotifyReady = false;
+        await this._playPreviewOrYouTube(track, pref);
+        this.emit('play');
+        return;
+      }
     }
     if (pref !== 'youtube' && track.platform === 'deezer' && (this.dzReady || this._dzSetup)) {
       // attend que le SDK soit prêt (max 6 s) avant de choisir le mode de lecture
@@ -285,11 +305,13 @@ export class Player {
     this.mode = 'html';
     if (!track.previewUrl) throw new Error('Pas d\'extrait audio pour ce morceau.');
     this._ensureAnalyser();
+    this._wantPlay = true;
     this.audio.src = track.previewUrl;
     await this.audio.play();
   }
 
   async pause() {
+    this._wantPlay = false;
     if (this.mode === 'spotify' && this.spotifyReady) await this._spotifyApi.control('pause', { deviceId: this.deviceId });
     else if (this.mode === 'deezer' && this.dzReady) this._DZ.player.pause();
     else if (this.mode === 'youtube' && this.ytReady) this._yt.pauseVideo();
@@ -300,7 +322,7 @@ export class Player {
     if (this.mode === 'spotify' && this.spotifyReady) await this._spotifyApi.control('resume', { deviceId: this.deviceId });
     else if (this.mode === 'deezer' && this.dzReady) this._DZ.player.play();
     else if (this.mode === 'youtube' && this.ytReady) this._yt.playVideo();
-    else { this._ensureAnalyser(); await this.audio.play(); }
+    else { this._ensureAnalyser(); this._wantPlay = true; await this.audio.play(); }
   }
 
   get playing() {

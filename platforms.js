@@ -144,21 +144,6 @@ export const spotify = {
     return m;
   },
 
-  // ♥ Mes favoris Deezer (user/me/tracks, paginé) — compte connecté requis
-  async likedTracks(max = 500) {
-    const out = [];
-    let index = 0;
-    while (out.length < max) {
-      const r = await this.apiDz(`user/me/tracks?limit=100&index=${index}`);
-      const data = r.data || [];
-      data.forEach(t => out.push(this._normalize(t)));
-      if (!r.next || !data.length) break;
-      index += 100;
-    }
-    await this._attachGenres(out);
-    return out;
-  },
-
   async myPlaylists() {
     const out = [];
     let url = '/me/playlists?limit=50';
@@ -402,6 +387,22 @@ export const deezer = {
   apiDz(path) {
     const DZ = window.DZ;
     return new Promise((res, rej) => DZ.api(path, (r) => (r && r.error ? rej(new Error(r.error.message || 'Deezer')) : res(r))));
+  },
+
+  // ♥ Mes favoris Deezer (user/me/tracks, paginé) — compte connecté requis
+  async likedTracks(max = 500) {
+    if (!this.hasSession()) return [];
+    const out = [];
+    let index = 0;
+    while (out.length < max) {
+      const r = await this.apiDz(`user/me/tracks?limit=100&index=${index}`);
+      const data = r.data || [];
+      data.forEach(t => { if (t && t.id) out.push(this._normalize(t)); });
+      if (!r.next || !data.length) break;
+      index += 100;
+    }
+    await this._attachGenres(out);
+    return out;
   },
 
   async myPlaylists() {

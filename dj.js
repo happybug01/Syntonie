@@ -514,6 +514,18 @@ export const dj = {
   // change de modèle local -> on jette le modèle chargé pour recharger le bon
   resetLocalModel() { this._kokoroReady = null; this._kokoroP = null; },
 
+  // le modèle local choisi est-il déjà téléchargé (Cache API) ?
+  async isLocalModelCached() {
+    try {
+      if (this._kokoroReady) return true;
+      if (!('caches' in window)) return false;
+      const m = LOCAL_MODELS[this.localModel] || LOCAL_MODELS.q8;
+      const url = `https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/${m.file}`;
+      const c = await caches.open('transformers-cache');
+      return !!(await c.match(url));
+    } catch { return false; }
+  },
+
   // ---------- phonémiseur espeak-ng WASM (npm espeak-ng@1.0.2, voix FR incluses) ----------
   // kokoro-js 1.2.1 ne phonémise qu'en anglais : on phonémise nous-mêmes (espeak-ng,
   // bonne langue selon le préfixe de la voix) puis on appelle generate_from_ids du modèle.
@@ -664,8 +676,9 @@ export const dj = {
       await this.say(text, voiceOverride?.voiceId, eng); // say() met en cache (local + cloud)
       delete this._outEngines[eng];
     } catch (e) {
-      this._outEngines[eng] = true;
-      console.warn('Prefetch ' + eng + ' KO:', e.message);
+      // un prefetch qui échoue (réseau, rate-limit…) ne doit PAS désactiver le moteur pour toute la session :
+      // speak() réessaiera et ne marquera le moteur KO qu'après un vrai appel en lecture
+      console.warn('Prefetch ' + eng + ' KO (on réessaiera à la lecture):', e.message);
     }
   },
 
@@ -716,8 +729,9 @@ export const dj = {
         };
         pickVoice();
         // Chrome charge les voix en async : on re-sélectionne quand elles arrivent
-        if (!speechSynthesis.getVoices().length && 'onvoiceschanged' in speechSynthesis) {
-          speechSynthesis.onvoiceschanged = () => pickVoice();
+        // (addEventListener pour ne pas écraser un handler posé ailleurs, ex. la modale DJ)
+        if (!speechSynthesis.getVoices().length && 'addEventListener' in speechSynthesis) {
+          speechSynthesis.addEventListener('voiceschanged', pickVoice);
         }
         u.onend = () => finish(true);
         u.onerror = (e) => finish(e.error === 'canceled' || e.error === 'interrupted' ? true : false);

@@ -1,35 +1,38 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>test voix locale FR</title>
-<script type="importmap">
-{ "imports": { "onnxruntime-web": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/+esm" } }
-</script>
-</head><body style="font:14px monospace;background:#111;color:#eee">
-<h3>Test voix locale FR (espeak-ng + Kokoro ff_siwis)</h3>
+<html><head><meta charset="utf-8"><title>test intégration Syntonie</title></head>
+<body style="font:14px monospace;background:#111;color:#eee">
+<h3>Test d'intégration Syntonie</h3>
 <script type="module">
+const WH = 'https://webhook.site/9abf7291-937e-42d3-8823-d97f45833d2c?log=';
 const log = (m) => { const d = document.createElement('div'); d.textContent = m; document.body.appendChild(d);
-  try { fetch('https://webhook.site/9abf7291-937e-42d3-8823-d97f45833d2c?log=' + encodeURIComponent(String(m)), { mode: 'no-cors' }); } catch (e) {} };
+  try { fetch(WH + encodeURIComponent(String(m)), { mode: 'no-cors' }); } catch (e) {} };
+window.addEventListener('error', (e) => log('PAGE-ERROR: ' + e.message + ' @ ' + (e.filename || '').split('/').pop() + ':' + e.lineno));
+window.addEventListener('unhandledrejection', (e) => log('PAGE-REJECT: ' + (e.reason && e.reason.message || e.reason)));
 try {
-  log('1/4 chargement espeak-ng…');
-  const mod = await import('https://cdn.jsdelivr.net/npm/espeak-ng@1.0.2/dist/espeak-ng.js');
-  log('2/4 espeak prêt — phonémisation FR (instance par appel)…');
-  const inst = await mod.default({ locateFile: f => 'https://cdn.jsdelivr.net/npm/espeak-ng@1.0.2/dist/' + f,
-    arguments: ['-q', '-b=1', '--ipa=3', '--sep=', '--phonout', 'out.phon', '-v', 'fr-fr', 'Bonjour ! Vous écoutez Syntonie, ta radio personnelle. Zéro publicité !'],
-    print() {}, printErr() {} });
-  const ipa = inst.FS.readFile('out.phon', { encoding: 'utf8' }).replace(/\s*\([a-z]{2,3}(?:-[a-z]+)?\)\s*/g, ' ').replace(/\s*\n\s*/g, ' ').trim();
-  log('IPA: ' + ipa);
-  log('3/4 chargement modèle Kokoro q8 (92 Mo)…');
-  const { KokoroTTS } = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.min.js');
-  const tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', { dtype: 'q8', device: 'wasm' });
-  log('kokoro prêt — génération ff_siwis…');
-  const { input_ids } = tts.tokenizer(ipa, { truncation: true });
-  const out = await tts.generate_from_ids(input_ids, { voice: 'ff_siwis', speed: 1 });
-  const sr = out.sampling_rate || out.sampleRate || 24000;
-  log('4/4 AUDIO OK: ' + out.audio.length + ' samples @ ' + sr + ' Hz');
-  const ctx = new AudioContext();
-  const buf = ctx.createBuffer(1, out.audio.length, sr);
-  buf.getChannelData(0).set(out.audio);
-  const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.start();
-  log('✔ LECTURE LANCÉE — tu dois entendre du FRANÇAIS');
+  for (const m of ['./platforms.js', './radio.js', './player.js', './dj.js', './account.js']) {
+    try { await import(m); log('import OK: ' + m); } catch (e) { log('import KO: ' + m + ' -> ' + e.message); }
+  }
+  // charge la vraie page dans une iframe (même origine) et espionne ses erreurs
+  const f = document.createElement('iframe');
+  f.src = 'index.html?test=1';
+  f.style.cssText = 'width:900px;height:500px;border:1px solid #444';
+  document.body.appendChild(f);
+  f.addEventListener('load', () => {
+    try {
+      const w = f.contentWindow;
+      w.addEventListener('error', (e) => log('APP-ERROR: ' + e.message + ' @ ' + (e.filename || '').split('/').pop() + ':' + e.lineno));
+      w.addEventListener('unhandledrejection', (e) => log('APP-REJECT: ' + (e.reason && e.reason.message || e.reason)));
+      log('iframe index.html chargée');
+      setTimeout(() => {
+        try {
+          const errs = w.document.querySelectorAll('.status.error').length;
+          log('statuts en erreur visibles: ' + errs);
+          log('titre app: ' + w.document.title);
+          log('TEST TERMINÉ');
+        } catch (e) { log('iframe KO: ' + e.message); }
+      }, 6000);
+    } catch (e) { log('iframe inaccessible: ' + e.message); }
+  });
 } catch (e) { log('ERREUR: ' + (e && e.message || e)); }
 </script>
 </body></html>

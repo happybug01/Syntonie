@@ -560,9 +560,9 @@ async function refreshDjVoices() {
   if (dj.engine === 'browser') {
     const voices = dj.listSystemVoices();
     fillVoiceSelect(voices, dj.sysVoice, (id) => { dj.sysVoice = id; });
-    if (!voices.length && 'speechSynthesis' in window) {
-      // Chrome charge les voix de façon asynchrone
-      speechSynthesis.onvoiceschanged = () => refreshDjVoices();
+    if (!voices.length && 'speechSynthesis' in window && 'addEventListener' in speechSynthesis) {
+      // Chrome charge les voix de façon asynchrone (sans écraser les autres handlers)
+      speechSynthesis.addEventListener('voiceschanged', refreshDjVoices);
     }
     setStatus(el.djStatus, voices.length ? `${voices.length} voix du système ✔` : 'Aucune voix chargée pour le moment…');
     return;
@@ -915,7 +915,17 @@ async function playCurrent(track, reasons) {
   djCounter++;
 
   const voiceEngineOk = dj.engine === 'browser' || dj.engine === 'syntonie' || !!dj.apiKey;
-  const wantVoice = dj.enabled && voiceEngineOk && (first || djCounter % dj.frequency === 0);
+  // voix locale : on ne bloque PAS la radio sur un téléchargement de 92 Mo —
+  // si le modèle n'est pas encore en cache, on saute la voix ce coup-ci (la musique passe d'abord)
+  let localReady = true;
+  if (dj.engine === 'syntonie') {
+    localReady = await dj.isLocalModelCached();
+    if (!localReady && !warnedDj.has('local-notl')) {
+      warnedDj.add('local-notl');
+      toast('⬇️ Voix locale : télécharge d\'abord le modèle dans 🎙️ Antenne (bouton ⬇️) — la musique continue sans voix pour l\'instant');
+    }
+  }
+  const wantVoice = dj.enabled && voiceEngineOk && localReady && (first || djCounter % dj.frequency === 0);
   if (wantVoice) {
     el.djLive.textContent = '🎙️';
     el.djLive.classList.remove('hidden');
@@ -997,16 +1007,21 @@ function chooseDjText(ctx, prevCluster, curCluster, first) {
 function prefetchNextDj() {
   if (!dj.enabled || !radio || !radio.queue?.length) return;
   if (dj.engine === 'browser' || (dj.engine !== 'syntonie' && !dj.apiKey)) return;
-  const next = radio.queue[0];
-  if (!next) return;
-  const prevCluster = radio.current ? radio.clusterOf(radio.current) : null;
-  const ctx = {
-    station: currentRadioName, radioName: currentRadioName, animator: currentAnimator,
-    playlist: playlistLabel, tracksCount: radio.profile?.count || 0,
-    artist: next.artist, title: next.title, reasons: [],
-  };
-  const text = chooseDjText(ctx, prevCluster, radio.clusterOf(next), false);
-  dj.warm(text, currentVoice); // feu-et-oubli : met en cache pour le prochain morceau
+  // voix locale : on ne déclenche jamais un téléchargement de ~92 Mo en plein morceau
+  const gate = dj.engine === 'syntonie' ? dj.isLocalModelCached() : Promise.resolve(true);
+  gate.then((ok) => {
+    if (!ok || !radio || !radio.queue?.length) return;
+    const next = radio.queue[0];
+    if (!next) return;
+    const prevCluster = radio.current ? radio.clusterOf(radio.current) : null;
+    const ctx = {
+      station: currentRadioName, radioName: currentRadioName, animator: currentAnimator,
+      playlist: playlistLabel, tracksCount: radio.profile?.count || 0,
+      artist: next.artist, title: next.title, reasons: [],
+    };
+    const text = chooseDjText(ctx, prevCluster, radio.clusterOf(next), false);
+    dj.warm(text, currentVoice); // feu-et-oubli : met en cache pour le prochain morceau
+  }).catch(() => {});
 }
 
 // ============================================================

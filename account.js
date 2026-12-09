@@ -13,6 +13,7 @@ export const FB_BASE = FB; // réutilisé par dj.js pour le cache audio cloud
 // clés localStorage synchronisées vers le cloud
 const KEYS = [
   'rp.spotify.clientId', 'rp.spotify.token',
+  'rp.deezer.appId', 'rp.deezer.connected', 'rp.apple.devToken',
   'rp.dj.enabled', 'rp.dj.engine', 'rp.dj.keys', 'rp.dj.voices', 'rp.dj.models',
   'rp.dj.azureRegion', 'rp.dj.localModel', 'rp.dj.sysvoice', 'rp.dj.freq', 'rp.dj.jingles', 'rp.dj.cache',
   'rp.radios', 'rp.likedTracks', 'rp.likedRadioName', 'rp.history', 'rp.feedback',
@@ -111,9 +112,10 @@ export const account = {
       this.apply(snap.data());
       this.lastSync = snap.data().updatedAt || Date.now();
       // recharge une fois pour que tous les modules relisent l'état synchronisé
+      // (sans la query string : un ?code= Spotify ne doit pas être rejoué deux fois)
       if (!sessionStorage.getItem('rp.applied')) {
         sessionStorage.setItem('rp.applied', '1');
-        location.reload();
+        location.href = location.pathname;
       }
     }
     // sinon : nouvel appareil vide -> le syncUp du signup/login pousse l'état local

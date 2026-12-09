@@ -93,6 +93,14 @@ function transitionScore(prev, cand, recentArtists) {
 }
 
 export function buildProfile(tracks) {
+  // garde-fou : playlist vide -> profil neutre (pas de crash k-means)
+  if (!tracks || !tracks.length) {
+    return {
+      count: 0, sampleSize: 0, genreW: {}, artistW: {}, clusters: [{ key: 'variétés', genre: 'variétés', mood: '', count: 0 }],
+      centroids: [], genreList: [], hasFeat: false, popMean: null, yearMean: null, featMean: {},
+      seedArtists: [], seedGenres: [], seedTracks: [], topGenre: null,
+    };
+  }
   // grosse playlist (1000+ titres) : échantillon représentatif pour l'analyse
   const sample = tracks.length > 400
     ? Array.from({ length: 400 }, (_, i) => tracks[Math.floor(i * tracks.length / 400)])
@@ -156,7 +164,7 @@ export function buildProfile(tracks) {
     featMean: Object.fromEntries(Object.entries(feat).map(([k, v]) => [k, mean(v)])),
     seedArtists: artists.slice(0, 10),
     seedGenres: genres.slice(0, 6),
-    seedTracks: sample.slice(0, 50).map(t => t.id.replace(/^spotify:/, '')),
+    seedTracks: sample.slice(0, 50).map(t => String(t.id || '').replace(/^spotify:/, '')).filter(Boolean),
     topGenre: genres[0] || null,
   };
 }
@@ -249,7 +257,8 @@ export function createRadio({ platform, seedTracks, onEvent, name, animator, ini
     stationKey: 'auto',
     history, feedback,
 
-    clusterOf: (t) => assignCluster(t || this.current, profile),
+    // NB: arrow -> "this" n'est PAS l'objet radio en module ESM : on ferme sur la variable radio
+    clusterOf: (t) => assignCluster(t || radio.current, profile),
 
     async start() {
       // reprise d'antenne : on rend le morceau en cours + la file tels quels
