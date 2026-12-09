@@ -265,7 +265,7 @@ export class Player {
     }
     if (pref !== 'youtube' && track.platform === 'deezer' && (this.dzReady || this._dzSetup)) {
       // attend que le SDK soit prêt (max 6 s) avant de choisir le mode de lecture
-      if (!this.dzReady) await Promise.race([this._dzSetup, new Promise((r) => setTimeout(r, 6000))]);
+      if (!this.dzReady) await Promise.race([this._dzSetup.catch(() => false), new Promise((r) => setTimeout(r, 6000))]);
       if (this.dzReady) {
         this.mode = 'deezer';
         const numId = +String(track.id).replace('deezer:', '');

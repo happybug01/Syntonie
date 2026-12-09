@@ -122,15 +122,16 @@ Toutes les clés restent dans le navigateur (synchronisées avec le compte Synto
 
 | Moteur | Clé | Gratuit | Notes |
 |---|---|---|---|
+| **☁️ Google Translate TTS** ⭐ défaut | **aucune** | illimité | voix FR `fr` par défaut (autres langues au choix), lecture directe de l'URL audio (pas de CORS nécessaire). Nécessite `<meta name="referrer" content="no-referrer">` (translate_tts renvoie 404 avec un Referer étranger) |
 | **ElevenLabs** | `xi-…` (elevenlabs.io → Profile → API Keys) | 10 000 car./mois | qualité studio + **jingles Sound Generation** mis en cache |
 | **Google Cloud TTS** | clé API Google Cloud (console.cloud.google.com, API Text-to-Speech activée) | ~1 000 000 car./mois (Neural2/Studio) | voix FR listées automatiquement (fr-FR-Neural2-*, Studio-*) |
 | **Azure Speech** | clé d'abonnement + région (portal.azure.com, ressource Speech) | 500 000 car./mois | voix FR Neural (Denise, Henri, Alain…) via SSML |
 | **OpenAI TTS** | `sk-…` (platform.openai.com) | payant | voix alloy/nova/echo…, modèles tts-1 / tts-1-hd |
 | **Deepgram Aura** | clé Deepgram (console.deepgram.com) | 200 $ offerts | voix Aura (plutôt anglophones) |
-| **Voix du navigateur** | aucune | illimité, 100 % local | `speechSynthesis`, repli automatique de tous les moteurs |
+| **Voix du navigateur** | aucune | illimité, 100 % local | `speechSynthesis`, voix FR d'abord — choisie explicitement, jamais en repli silencieux |
 | **🧠 Voix Syntonie (IA locale)** | aucune | illimité | **Kokoro TTS en WASM dans le navigateur** (kokoro-js + onnxruntime-web via importmap jsDelivr) : modèle quantized ~90 Mo téléchargé une seule fois depuis Hugging Face (CORS `*`, puis mis en cache par le Cache API → fonctionne ensuite hors-ligne), voix FR `ff_siwis` (+ voix multilingues au choix). 100 % privé : aucun texte ne quitte l'appareil |
 
-Si un moteur devient indisponible (quota atteint, compte free désactivé, réseau), Syntonie bascule automatiquement sur la voix du navigateur + un **jingle 100 % local (WebAudio)** pour la session. Les sons déjà générés restent en cache (local ~3 Mo + cloud via le compte) et sont rejoués gratuitement.
+Si un moteur devient indisponible (quota atteint, compte free désactivé, clé invalide, réseau), Syntonie bascule **transparente­ment sur un autre moteur cloud sans clé (Google Translate TTS)** avec un toast explicite — jamais sur la voix du navigateur en repli silencieux. Jingle 100 % local (WebAudio) en repli de Sound Generation. Les sons déjà générés restent en cache (local ~3 Mo + cloud via le compte) et sont rejoués gratuitement. Les répliques du DJ sont **déterministes par morceau** (hash artiste+titre) : le préchauffage pendant le morceau en cours tombe exactement sur le cache.
 
 ## 🟣 Deezer (compte connecté = playlists privées + Flow + lecture intégrale Premium)
 
@@ -171,7 +172,7 @@ Deux moteurs de voix : **ElevenLabs** (clé API, TTS + jingles) ou **voix du nav
 - La modale affiche ton **quota restant** (`/v1/user/subscription`), avec la date de reset
 - On ne génère **que ce qui va être joué** (jamais de génération à l'avance)
 - Tout son joué (voix ou jingle) est **mis en cache localement** (LRU ~3 Mo) : rejouer une annonce ou rouvrir une radio ne consomme **plus aucun caractère**
-- Si le quota est épuisé (erreur 429/quota) ou à 0 au démarrage d'une radio, l'app **bascule automatiquement sur la voix du navigateur (gratuite)** pour la session, sans interrompre la radio
+- Si le quota est épuisé (erreur 429/quota) ou à 0 au démarrage d'une radio, l'app **bascule automatiquement sur Google Translate TTS (cloud, gratuit, sans clé)** pour la session, sans interrompre la radio
 - Case « 💾 Cache » désactivable si tu préfères ne rien stocker
 
 ## 🎙️ DJ vocal (deux moteurs au choix)

@@ -363,7 +363,11 @@ export const dj = {
     if (eng === 'browser') throw new Error('Moteur navigateur : utiliser _speakBrowser.');
     const key = this.keys[eng];
     if (eng !== 'syntonie' && eng !== 'gtranslate' && !key) throw new Error('Clé API ' + (ENGINES[eng]?.label || eng) + ' manquante.');
-    if (eng === 'gtranslate') return this._gttsUrl(text, voiceIdOverride || this.voices.gtranslate || 'fr'); // URL jouée directement
+    if (eng === 'gtranslate') {
+      // "voice" = code langue ; si ce n'est pas un code langue valide (ex. voix d'un autre moteur), on retombe sur fr
+      const v = String(voiceIdOverride || this.voices.gtranslate || 'fr');
+      return this._gttsUrl(text, /^[a-z]{2}(-[A-Za-z]{2,4})?$/i.test(v) ? v : 'fr');
+    } // URL jouée directement
     let voice = voiceIdOverride || this.voices[eng] || (STATIC_VOICES[eng]?.[0]?.id) || '';
     if (eng === 'elevenlabs' && (!voice || voice === DEFAULT_VOICE)) voice = await this._frenchElevenLabsVoice(); // défaut = voix FR
     const model = this.models[eng] || (ENGINES[eng]?.model?.[1] || ENGINES[eng]?.model?.[0]) || DEFAULT_MODEL;
@@ -789,7 +793,16 @@ export const dj = {
   },
 
   // ---------- répliques d'antenne ----------
-  _pick(arr, lastRef) {
+  // Hash déterministe du contexte -> la réplique choisie pour un morceau est TOUJOURS la même :
+  // le prefetch (warm) pendant le morceau précédent tombe ainsi exactement sur le cache de speak().
+  _hOf(ctx) {
+    if (ctx._h != null) return ctx._h >>> 0;
+    let h = 0;
+    for (const c of String((ctx.artist || '') + '|' + (ctx.title || '') + '|' + (ctx.radioName || ''))) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return h;
+  },
+  _pickH(arr, h, salt = 0) { return arr.length ? arr[(h >>> salt) % arr.length] : ''; },
+  _pick(arr, lastRef) { // repli aléatoire si pas de hash
     let i;
     do { i = Math.floor(Math.random() * arr.length); } while (arr.length > 1 && i === lastRef.value);
     lastRef.value = i;
@@ -810,7 +823,7 @@ export const dj = {
       `${r} en direct ! Ici ${a} — ${ctx.tracksCount} morceaux de « ${ctx.playlist} » ont nourri ta radio. Bonne écoute !`,
       `Tu écoutes ${r} 📻 Ici ${a}. Zéro publicité, que ta musique. C'est parti !`,
     ];
-    return this._pick(lines, this._lastIntro || (this._lastIntro = { value: -1 }));
+    return this._pickH(lines, this._hOf(ctx));
   },
 
   nextLine(ctx) {
@@ -832,9 +845,10 @@ export const dj = {
       'Bonne écoute ! 🎧', 'Enjoy !', 'Ça groove, non ?', 'Tu vois, je te connais. 😄',
       'Encore un bon choix de ta radio.', 'Et on reste sur l\'antenne.', '',
     ];
-    return (this._pick(openers, this._lastOpener || (this._lastOpener = { value: -1 }))
-      + (whyLines.length && Math.random() < 0.6 ? whyLines[0] : '')
-      + (Math.random() < 0.5 ? ' ' + this._pick(closers, this._lastCloser || (this._lastCloser = { value: -1 })) : ''))
+    const h = this._hOf(ctx);
+    return (this._pickH(openers, h)
+      + (whyLines.length && (h % 5 < 3) ? whyLines[0] : '')
+      + ((h % 2 === 0) ? ' ' + this._pickH(closers, h, 3) : ''))
       .replace(/\s+/g, ' ').trim();
   },
 
@@ -847,7 +861,7 @@ export const dj = {
       `On passe à autre chose${c ? `, cap sur${c}` : ''} 🎶`,
       `Et si on explorait ${ctx.cluster || 'une autre facette de ta playlist'} ?`,
     ];
-    return this._pick(lines, this._lastTrans || (this._lastTrans = { value: -1 }));
+    return this._pickH(lines, this._hOf(ctx), 5);
   },
 
   // liners d'antenne façon vraie radio (horloge, "vous écoutez", zéro pub…)
@@ -864,6 +878,6 @@ export const dj = {
       `Restez branchés sur ${r}, la suite arrive.${a}`,
       `Sur ${r}, c'est toi qui décides. 👍`,
     ];
-    return this._pick(lines, this._lastImaging || (this._lastImaging = { value: -1 }));
+    return this._pickH(lines, this._hOf(ctx), 7);
   },
 };

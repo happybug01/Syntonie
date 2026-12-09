@@ -811,10 +811,11 @@ export const soundcloud = {
     for (const cid of cids) {
       try {
         const r = await fetch(`https://api.soundcloud.com${path}${path.includes('?') ? '&' : '?'}client_id=${cid}`);
-        if (r.status === 429) { lastErr = new Error('rate-limit'); continue; }
+        // 429 rate-limit / 401-403 client_id invalide -> on essaie le client_id suivant
+        if (r.status === 429 || r.status === 401 || r.status === 403) { lastErr = new Error('SC ' + r.status); continue; }
         if (!r.ok) throw new Error('SC ' + r.status);
         return await r.json();
-      } catch (e) { lastErr = e; if (e.message !== 'rate-limit') throw e; }
+      } catch (e) { lastErr = e; if (!/^SC (429|401|403)$/.test(e.message)) throw e; }
     }
     throw lastErr || new Error('SoundCloud indisponible');
   },

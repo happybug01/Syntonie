@@ -1000,9 +1000,11 @@ async function playCurrent(track, reasons) {
 // Choisit la réplique du DJ pour un morceau, de façon DÉTERMINISTE (hash artiste+titre)
 // -> le prefetch pendant le morceau précédent tombe toujours sur le bon cache.
 function chooseDjText(ctx, prevCluster, curCluster, first) {
-  if (first) return dj.introLine(ctx);
+  // hash du morceau -> réplique DÉTERMINISTE : le prefetch (warm) tombe pile sur le cache de speak()
   let h = 0;
   for (const c of String(ctx.artist + '|' + ctx.title)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  ctx._h = h;
+  if (first) return dj.introLine(ctx);
   if (prevCluster && curCluster && prevCluster !== curCluster && h % 2 === 0)
     return dj.transitionLine({ ...ctx, cluster: curCluster });
   return h % 100 < 22 ? dj.imagingLine(ctx) : dj.nextLine(ctx);
