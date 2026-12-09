@@ -517,36 +517,31 @@ export const dj = {
   // ---------- phonémiseur espeak-ng WASM (npm espeak-ng@1.0.2, voix FR incluses) ----------
   // kokoro-js 1.2.1 ne phonémise qu'en anglais : on phonémise nous-mêmes (espeak-ng,
   // bonne langue selon le préfixe de la voix) puis on appelle generate_from_ids du modèle.
-  async _espeak() {
-    if (this._espeakInst) return this._espeakInst;
+  // factory espeak-ng (module importé une fois ; le WASM de 18 Mo est en cache HTTP ensuite)
+  async _espeakFactory() {
+    if (this._espeakMod) return this._espeakMod;
     if (this._espeakP) return this._espeakP;
     const ESPEAK_BASE = 'https://cdn.jsdelivr.net/npm/espeak-ng@1.0.2/dist/';
     this._espeakP = (async () => {
       try { window.dispatchEvent(new CustomEvent('rp-dj-status', { detail: '⏳ Chargement du phonémiseur local espeak-ng (18 Mo, une seule fois)…' })); } catch { /* ignore */ }
       const mod = await import(ESPEAK_BASE + 'espeak-ng.js');
-      const inst = await mod.default({
-        locateFile: (f) => ESPEAK_BASE + f,
-        arguments: ['-q', '-b=1'],
-        print: () => {}, printErr: () => {},
-      });
-      this._espeakInst = inst;
-      return inst;
+      this._espeakMod = { factory: mod.default, base: ESPEAK_BASE };
+      return this._espeakMod;
     })();
     return this._espeakP;
   },
 
+  // ce build emscripten n'exporte pas callMain : on crée UNE instance par phonémisation
+  // (le .wasm est déjà en cache HTTP, l'instanciation reste rapide)
   async _phonemizeIpa(text, lang) {
-    let inst;
-    try { inst = await this._espeak(); } catch (e) { throw new Error('Phonémiseur local indisponible : ' + e.message); }
-    try {
-      inst.callMain(['-q', '-b=1', '--ipa=3', '--sep=', '--phonout', 'out.phon', '-v', lang, String(text)]);
-      const ipa = inst.FS.readFile('out.phon', { encoding: 'utf8' });
-      try { inst.FS.unlink('out.phon'); } catch { /* ignore */ }
-      return ipa.replace(/\s*\n\s*/g, ' ').trim();
-    } catch (e) {
-      this._espeakInst = null; this._espeakP = null; // instance cassée -> on la recrée au prochain appel
-      throw e;
-    }
+    const { factory, base } = await this._espeakFactory().catch(e => { throw new Error('Phonémiseur local indisponible : ' + e.message); });
+    const inst = await factory({
+      locateFile: (f) => base + f,
+      arguments: ['-q', '-b=1', '--ipa=3', '--sep=', '--phonout', 'out.phon', '-v', lang, String(text)],
+      print: () => {}, printErr: () => {},
+    });
+    const ipa = inst.FS.readFile('out.phon', { encoding: 'utf8' });
+    return ipa.replace(/\s*\n\s*/g, ' ').trim();
   },
 
   async _saySyntonie(text, voice) {

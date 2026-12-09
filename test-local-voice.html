@@ -11,9 +11,10 @@ const log = (m) => { const d = document.createElement('div'); d.textContent = m;
 try {
   log('1/4 chargement espeak-ng…');
   const mod = await import('https://cdn.jsdelivr.net/npm/espeak-ng@1.0.2/dist/espeak-ng.js');
-  const inst = await mod.default({ locateFile: f => 'https://cdn.jsdelivr.net/npm/espeak-ng@1.0.2/dist/' + f, arguments: ['-q', '-b=1'], print() {}, printErr() {} });
-  log('2/4 espeak prêt — phonémisation FR…');
-  inst.callMain(['-q', '-b=1', '--ipa=3', '--sep=', '--phonout', 'out.phon', '-v', 'fr-fr', 'Bonjour ! Vous écoutez Syntonie, ta radio personnelle. Zéro publicité !']);
+  log('2/4 espeak prêt — phonémisation FR (instance par appel)…');
+  const inst = await mod.default({ locateFile: f => 'https://cdn.jsdelivr.net/npm/espeak-ng@1.0.2/dist/' + f,
+    arguments: ['-q', '-b=1', '--ipa=3', '--sep=', '--phonout', 'out.phon', '-v', 'fr-fr', 'Bonjour ! Vous écoutez Syntonie, ta radio personnelle. Zéro publicité !'],
+    print() {}, printErr() {} });
   const ipa = inst.FS.readFile('out.phon', { encoding: 'utf8' }).replace(/\s*\n\s*/g, ' ').trim();
   log('IPA: ' + ipa);
   log('3/4 chargement modèle Kokoro q8 (92 Mo)…');
