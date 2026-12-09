@@ -424,3 +424,52 @@ export function createRadio({ platform, seedTracks, onEvent, name, animator, ini
   };
   return radio;
 }
+
+// ============================================================
+// Identité d'une radio générée par l'analyse de la playlist :
+// nom thématique, animateur adapté au genre/humeur, ambiance.
+// Déterministe (hash du nom) : la même playlist donne toujours
+// la même identité.
+// ============================================================
+const GENRE_NAME_PATTERNS = [
+  [/rap|hip.?hop|trap|drill/, ['Boom {X}', '{X} 9.2 FM', 'La {X} Tape', '{X} Street', 'Block {X}']],
+  [/electro|techno|house|edm|dance|club/, ['Voltage {X}', '{X} Club', 'Néon {X}', 'Pulse {X}', 'Warehouse {X}']],
+  [/jazz|blues|soul|funk/, ['Blue {X}', '{X} Blue Note', 'Smoky {X}', 'Velours {X}']],
+  [/rock|metal|punk|indie|alternatif|grunge/, ['{X} Rock', 'Guitar {X}', 'Feedback {X}', 'Loud {X}']],
+  [/pop|variété|chanson|franç|french|disco/, ['{X} Pop', 'La {X} Wave', 'Ondes {X}', 'Hit Parade {X}']],
+  [/classique|classical|opéra|opera|baroque/, ['{X} Classique', 'Allegro {X}', '{X} Philharmonie']],
+  [/reggae|dancehall|afro|world|latino/, ['Sun {X}', '{X} Vibes', 'Island {X}', 'Ritmo {X}']],
+  [/rap|rn.?b|urbain/, ['{X} Urbain', 'City {X}']],
+  [/énergique|energetic/, ['Turbo {X}', '{X} Power']],
+  [/calme|acoustique|acoustic|folk|ambient|mélancolique|chill|doux|lo.?fi/, ['Cocoon {X}', '{X} Doux', 'Slow {X}', 'Home {X}']],
+];
+const GENERIC_NAME_PATTERNS = ['Radio {X}', '{X} FM', 'Fréquence {X}', 'Ondes {X}', '{X} Live', '{X} Station', 'Le {X} Club', '{X} Sessions', 'La {X} Wave', '{X} Vibes'];
+const PERSONA_BY_GENRE = [
+  [/rap|hip.?hop|trap|drill|urbain/, 'Max'],
+  [/electro|techno|house|edm|dance|énergique|club/, 'Jules'],
+  [/jazz|blues|soul|funk|chill|calme|acoustique|folk|ambient|mélancolique|lo.?fi|doux/, 'Nina'],
+  [/rock|metal|punk|indie|grunge/, 'Karim'],
+  [/pop|variété|chanson|franç|french|disco/, 'Léa'],
+  [/classique|opéra|opera|baroque/, 'Inès'],
+  [/reggae|dancehall|afro|world|latino/, 'Sofia'],
+];
+const PERSONA_NAMES = ['Léa', 'Max', 'Nina', 'Jules', 'Sofia', 'Karim', 'Inès', 'Théo'];
+
+export function generateIdentity(label, profile) {
+  const base = (label || 'Syntonie').replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 40) || 'Syntonie';
+  let h = 0;
+  for (const c of base.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const pick = (arr) => arr[h % arr.length];
+  const genre = (profile?.topGenre || '').toLowerCase();
+  const mood = profile?.clusters?.[0]?.mood || '';
+  const haystack = genre + ' ' + mood + ' ' + base.toLowerCase();
+  let patterns = GENERIC_NAME_PATTERNS;
+  for (const [re, pats] of GENRE_NAME_PATTERNS) { if (re.test(haystack)) { patterns = pats; break; } }
+  const name = pick(patterns).replace('{X}', base);
+  let animator = null;
+  for (const [re, p] of PERSONA_BY_GENRE) { if (re.test(haystack)) { animator = p; break; } }
+  if (!animator) animator = PERSONA_NAMES[h % PERSONA_NAMES.length];
+  const topArtists = (profile?.seedArtists || []).slice(0, 3).map(a => a.name.split(',')[0]);
+  const tagline = [genre || 'variétés', ...topArtists].filter(Boolean).slice(0, 3).join(' · ');
+  return { name, animator, genre: profile?.topGenre || null, mood, tagline, hash: h };
+}

@@ -106,6 +106,16 @@ Scopes utilisés : `streaming`, lecture/modification de la lecture, playlists pr
 
 > ⚠️ Le bouton lecture du navigateur doit rester sur l'onglet Syntonie pour le lecteur Spotify. Si le SDK n'est pas dispo (compte non Premium), l'app bascule automatiquement sur les extraits 30 s.
 
+## 📻 Multi-playlists : une radio par playlist, identité générée automatiquement
+
+Dans le sélecteur de playlists (Spotify/Deezer connecté), **coche plusieurs playlists** puis « 🎛️ Créer les radios ▶ » : chaque playlist devient une station dans « Mes stations ». Pour chacune, Syntonie analyse le contenu (genres, artistes, clusters k-means, humeur énergie/valence) et génère automatiquement :
+- un **nom thématique** (ex. rap → « Boom … », electro → « Voltage/Warehouse … », jazz → « Blue … »),
+- un **animateur adapté** au genre (rap → Max, electro → Jules, jazz/chill → Nina, rock → Karim, pop/chanson → Léa…),
+- un **jingle** dont le prompt reprend le nom de la station + le genre dominant,
+- la **voix** et l'animateur sont stockés par radio (ils se resynchronisent avec le compte).
+
+L'identité est déterministe (même playlist → même nom/animateur). Les radios « Titres likés » et « Démo » gardent leurs noms dédiés.
+
 ## 🎙️ Plusieurs moteurs de voix IA (modale « Antenne »)
 
 Toutes les clés restent dans le navigateur (synchronisées avec le compte Syntonie) ; toutes les API passent en CORS depuis le navigateur :

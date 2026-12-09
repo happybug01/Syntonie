@@ -2,7 +2,7 @@
 // app.js — câblage de l'interface
 // ============================================================
 import { spotify, deezer, apple, youtube, soundcloud, amazon, qobuz, boomplay, tidal, parseImport, resolveList, DEMO_TRACKS, fmtTime } from './platforms.js';
-import { createRadio, STATIONS } from './radio.js';
+import { createRadio, STATIONS, buildProfile, generateIdentity } from './radio.js';
 import { Player } from './player.js';
 import { dj, PERSONAS, ENGINES } from './dj.js';
 import { account } from './account.js';
@@ -160,11 +160,11 @@ $('#btn-spotify-connect').onclick = async () => {
 async function loadMyPlaylists() {
   const list = await spotify.myPlaylists();
   setStatus(el.statusSpotify, `${list.length} playlists trouvées — choisis-en une 👇`);
-  showPicker('Spotify — tes playlists', list, { type: 'spotify' }, async (item) => {
+  showPicker('Spotify — coche une ou plusieurs playlists', list, { type: 'spotify', multi: true }, async (item) => {
     setStatus(el.statusSpotify, `Analyse de « ${item.name} »…`);
     const tracks = await spotify.playlistTracks(item.id);
     startRadio(spotify, tracks, item.name);
-  });
+  }, (items) => launchRadios(spotify, items));
 }
 
 // modale configuration Client ID
@@ -237,7 +237,7 @@ el.btnDeezerConnect.onclick = async () => {
     // entrée Flow en haut de la liste : la radio perso officielle Deezer de l'utilisateur
     const items = [{ id: '__flow__', name: '🌊 Flow — ta radio Deezer perso', count: '∞', cover: '', owner: 'deezer' }, ...list];
     setStatus(el.statusDeezer, `${list.length} playlists trouvées — choisis-en une 👇`);
-    showPicker('Deezer — tes playlists', items, { type: 'deezer' }, async (item) => {
+    showPicker('Deezer — coche une ou plusieurs playlists', items, { type: 'deezer', multi: true }, async (item) => {
       try {
         if (item.id === '__flow__') {
           setStatus(el.statusDeezer, 'Analyse du Flow…');
@@ -251,7 +251,7 @@ el.btnDeezerConnect.onclick = async () => {
           startRadio(deezer, tracks, name);
         }
       } catch (e) { setStatus(el.statusDeezer, e.message, true); }
-    });
+    }, (items) => launchRadios(deezer, items));
   } catch (e) {
     setStatus(el.statusDeezer, e.message, true);
   }
@@ -410,22 +410,49 @@ $('#btn-demo').onclick = async (e) => {
 // ============================================================
 // PICKER DE PLAYLISTS
 // ============================================================
-function showPicker(title, items, ctx, onPick) {
-  pickerCtx = { ...ctx, onPick, all: items };
+function showPicker(title, items, ctx, onPick, onPickMulti) {
+  pickerCtx = { ...ctx, onPick, onPickMulti, all: items, selected: new Set() };
   el.pickerTitle.textContent = title;
   el.pickerSearch.value = '';
   el.picker.classList.remove('hidden');
   renderPicker(items);
+  updatePickerMultiBtn();
   el.picker.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
+function updatePickerMultiBtn() {
+  const b = document.getElementById('picker-multi-go');
+  if (!b) return;
+  if (pickerCtx && pickerCtx.multi) {
+    const n = pickerCtx.selected.size;
+    b.classList.remove('hidden');
+    b.textContent = `🎛️ Créer ${n} radio${n > 1 ? 's' : ''} ▶`;
+    b.disabled = !n;
+  } else b.classList.add('hidden');
+}
+document.getElementById('picker-multi-go')?.addEventListener('click', () => {
+  if (!pickerCtx?.onPickMulti || !pickerCtx.selected.size) return;
+  const items = [...pickerCtx.selected].map(id => pickerCtx.all.find(i => i.id === id)).filter(Boolean);
+  pickerCtx.onPickMulti(items);
+});
 function renderPicker(items) {
   el.pickerList.innerHTML = '';
   for (const it of items) {
     const li = document.createElement('li');
-    li.innerHTML = `<img src="${esc(it.cover || PLACEHOLDER_ART)}" onerror="this.src='${PLACEHOLDER_ART}'" alt="">
+    const multi = pickerCtx?.multi && it.id !== '__flow__';
+    li.innerHTML = `${multi ? '<input type="checkbox" class="pl-check">' : ''}<img src="${esc(it.cover || PLACEHOLDER_ART)}" onerror="this.src='${PLACEHOLDER_ART}'" alt="">
       <div><div class="pl-name"></div><div class="pl-meta">${esc(it.count || 0)} morceaux${it.owner ? ' · ' + esc(it.owner) : ''}</div></div>`;
     li.querySelector('.pl-name').textContent = it.name;
-    li.onclick = () => pickerCtx && pickerCtx.onPick(it);
+    if (multi) {
+      const cb = li.querySelector('.pl-check');
+      cb.checked = pickerCtx.selected.has(it.id);
+      li.onclick = () => {
+        cb.checked = !cb.checked;
+        if (cb.checked) pickerCtx.selected.add(it.id); else pickerCtx.selected.delete(it.id);
+        updatePickerMultiBtn();
+      };
+    } else {
+      li.onclick = () => pickerCtx && pickerCtx.onPick(it);
+    }
     el.pickerList.appendChild(li);
   }
 }
@@ -661,14 +688,43 @@ function renderMyRadios() {
 }
 
 // ============================================================
+// CRÉATION EN MASSE : une radio par playlist cochée, chacune avec
+// son identité générée par l'analyse (nom, animateur, jingle…)
+// ============================================================
+async function launchRadios(platformObj, items) {
+  el.picker.classList.add('hidden');
+  let created = 0, first = true;
+  for (const [i, item] of items.entries()) {
+    toast(`📻 ${i + 1}/${items.length} — analyse de « ${item.name} »…`);
+    try {
+      const tracks = await platformObj.playlistTracks(item.id);
+      if (!tracks || !tracks.length) continue;
+      const identity = generateIdentity(item.name, buildProfile(tracks));
+      if (first) {
+        first = false;
+        startRadio(platformObj, tracks, item.name, { name: identity.name, animator: identity.animator });
+      } else {
+        saveRadio(platformObj, tracks, item.name, identity.name, identity.animator);
+      }
+      created++;
+    } catch (e) { console.warn('playlist « ' + item.name + ' »:', e.message); }
+  }
+  renderMyRadios();
+  toast(created ? `✅ ${created} radio${created > 1 ? 's créées' : ' créée'} — dans « Mes stations » 👆` : 'Aucune radio créée 😕');
+}
+
+// ============================================================
 // LANCEMENT DE LA RADIO
 // ============================================================
 async function startRadio(platformObj, tracks, label, opts = {}) {
   if (!tracks.length) { toast('Aucun morceau trouvé 😕'); return; }
   platform = platformObj;
   playlistLabel = label;
-  currentRadioName = opts.name || stationNameFor(label, opts.kind);
-  currentAnimator = opts.animator || PERSONAS[Math.floor(Math.random() * PERSONAS.length)].name;
+  // identité de la radio générée par l'analyse de la playlist (nom + animateur adaptés au contenu)
+  const identity = (!opts.kind || opts.kind === 'playlist' || opts.kind === 'flow')
+    ? generateIdentity(label, buildProfile(tracks)) : null;
+  currentRadioName = opts.name || (identity ? identity.name : stationNameFor(label, opts.kind));
+  currentAnimator = opts.animator || (identity ? identity.animator : PERSONAS[Math.floor(Math.random() * PERSONAS.length)].name);
   currentVoice = opts.voice || { engine: dj.engine, voiceId: dj.voiceId, sysVoice: dj.sysVoice };
   if (!opts.ephemeral) saveRadio(platformObj, tracks, label, currentRadioName, currentAnimator);
   // reprise d'antenne si cette radio a déjà été écoutée
@@ -704,7 +760,7 @@ async function startRadio(platformObj, tracks, label, opts = {}) {
   });
   el.stationTitle.textContent = currentRadioName;
   const p = dj.persona(currentAnimator);
-  el.stationSub.textContent = `animée par ${currentAnimator}${p ? ' (' + p.style + ')' : ''} 🎙️ · depuis « ${label} » · ${tracks.length} morceaux analysés`;
+  el.stationSub.textContent = `animée par ${currentAnimator}${p ? ' (' + p.style + ')' : ''} 🎙️ · depuis « ${label} » · ${tracks.length} morceaux analysés` + (identity?.tagline ? ` · ${identity.tagline}` : '');
   renderStations();
   renderProfile();
   toast('📻 Ta radio est prête !');
