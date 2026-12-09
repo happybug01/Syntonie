@@ -224,8 +224,9 @@ function scoreTrack(t, profile, station, feedback, history, prev, recentArtists)
 
 export function createRadio({ platform, seedTracks, onEvent, name, animator, initial }) {
   const emit = (type, data) => onEvent && onEvent({ type, ...data });
-  const history = new Set(JSON.parse(localStorage.getItem('rp.history') || '[]'));
-  const feedback = JSON.parse(localStorage.getItem('rp.feedback') || '{"artists":{},"genres":{}}');
+  const safeParse = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const history = new Set(safeParse('rp.history', []));
+  const feedback = safeParse('rp.feedback', { artists: {}, genres: {} });
   const save = () => {
     localStorage.setItem('rp.history', JSON.stringify([...history].slice(-300)));
     localStorage.setItem('rp.feedback', JSON.stringify(feedback));

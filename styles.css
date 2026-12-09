@@ -145,8 +145,15 @@ input[type='range']::-moz-range-thumb {
   padding: 24px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   display: flex; flex-direction: column; gap: 12px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  position: relative; overflow: hidden;
   transition: transform 0.25s, border-color 0.25s, background 0.25s, box-shadow 0.25s;
 }
+.card::before { /* liseré qui apparaît au survol */
+  content: ''; position: absolute; top: 0; left: 24px; right: 24px; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(139, 124, 246, 0.6), rgba(232, 121, 249, 0.4), transparent);
+  opacity: 0; transition: opacity 0.25s; pointer-events: none;
+}
+.card:hover::before { opacity: 1; }
 .card:hover {
   transform: translateY(-3px); border-color: rgba(139, 124, 246, 0.45);
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(139, 124, 246, 0.12);
@@ -212,6 +219,13 @@ input[type='range']::-moz-range-thumb {
   border: 1px solid var(--border); border-radius: 22px;
   backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.32);
+  position: relative;
+}
+/* liseré dégradé en haut de chaque panneau verre */
+.card-glass::before {
+  content: ''; position: absolute; top: 0; left: 28px; right: 28px; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(139, 124, 246, 0.55), rgba(232, 121, 249, 0.35), transparent);
+  pointer-events: none;
 }
 .picker { margin-top: 26px; padding: 20px; }
 .picker h3 { font-family: var(--font-display); font-size: 1.05rem; margin-bottom: 12px; letter-spacing: -0.01em; }

@@ -52,6 +52,8 @@ const store = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
   set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
 };
+// échappe une valeur avant insertion dans innerHTML (noms de playlists/artistes = données tierces)
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const getRadios = () => store.get('rp.radios', []);
 const getLikedTracks = () => store.get('rp.likedTracks', []);
 const liked = new Set(getLikedTracks().map(t => t.id));
@@ -419,8 +421,8 @@ function renderPicker(items) {
   el.pickerList.innerHTML = '';
   for (const it of items) {
     const li = document.createElement('li');
-    li.innerHTML = `<img src="${it.cover || PLACEHOLDER_ART}" onerror="this.src='${PLACEHOLDER_ART}'" alt="">
-      <div><div class="pl-name"></div><div class="pl-meta">${it.count || 0} morceaux${it.owner ? ' · ' + it.owner : ''}</div></div>`;
+    li.innerHTML = `<img src="${esc(it.cover || PLACEHOLDER_ART)}" onerror="this.src='${PLACEHOLDER_ART}'" alt="">
+      <div><div class="pl-name"></div><div class="pl-meta">${esc(it.count || 0)} morceaux${it.owner ? ' · ' + esc(it.owner) : ''}</div></div>`;
     li.querySelector('.pl-name').textContent = it.name;
     li.onclick = () => pickerCtx && pickerCtx.onPick(it);
     el.pickerList.appendChild(li);
@@ -802,7 +804,7 @@ function renderQueue(queue) {
   el.queueList.innerHTML = '';
   for (const t of queue.slice(0, 8)) {
     const li = document.createElement('li');
-    li.innerHTML = `<img src="${t.albumArt || PLACEHOLDER_ART}" onerror="this.src='${PLACEHOLDER_ART}'" alt="">
+    li.innerHTML = `<img src="${esc(t.albumArt || PLACEHOLDER_ART)}" onerror="this.src='${PLACEHOLDER_ART}'" alt="">
       <div><div class="q-title"></div><div class="q-artist"></div></div>`;
     li.querySelector('.q-title').textContent = t.title;
     li.querySelector('.q-artist').textContent = t.artist;
@@ -832,8 +834,8 @@ function renderProfile() {
     ? `<br>énergie moyenne <b>${p.featMean.energy.toFixed(2)}</b> · tempo <b>${Math.round(p.featMean.tempo)} BPM</b> · valence <b>${p.featMean.valence.toFixed(2)}</b>`
     : '';
   el.profileStats.innerHTML =
-    `<b>${p.count}</b> morceaux analysés<br>` +
-    `artistes principaux : <b>${topArtists || '—'}</b><br>` +
+    `<b>${esc(p.count)}</b> morceaux analysés<br>` +
+    `artistes principaux : <b>${esc(topArtists || '—')}</b><br>` +
     (p.popMean != null ? `popularité moyenne <b>${Math.round(p.popMean)}/100</b><br>` : '') +
     (p.yearMean ? `année moyenne <b>${Math.round(p.yearMean)}</b>` : '') + feats;
 }

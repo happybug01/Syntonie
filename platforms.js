@@ -90,7 +90,8 @@ export const spotify = {
   async handleCallback() {
     const q = new URLSearchParams(location.search);
     const code = q.get('code'), state = q.get('state');
-    const saved = JSON.parse(sessionStorage.getItem('rp.pkce') || 'null');
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem('rp.pkce') || 'null'); } catch { saved = null; }
     if (!code || !saved || saved.state !== state) return false;
     const res = await fetch('https://accounts.spotify.com/api/token', {
       method: 'POST',
