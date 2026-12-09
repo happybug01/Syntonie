@@ -199,7 +199,9 @@ export const dj = {
   frequency: +(localStorage.getItem('rp.dj.freq') || 1),   // 1 = chaque morceau
   jingles: localStorage.getItem('rp.dj.jingles') !== '0',   // jingles IA activés par défaut
   cache: localStorage.getItem('rp.dj.cache') !== '0',       // cache local des sons joués (rejeu gratuit)
-  _quotaOut: false,                                         // true si moteur payant indisponible -> voix navigateur
+  _outEngines: {},                                          // moteurs indisponibles -> voix navigateur (par moteur)
+  get _quotaOut() { return !!this._outEngines[this.engine]; },
+  set _quotaOut(v) { if (v) this._outEngines[this.engine] = true; else delete this._outEngines[this.engine]; },
 
   // compatibilité : apiKey / voiceId / model = valeurs du moteur courant
   get apiKey() { return this.keys[this.engine] || ''; },
@@ -295,24 +297,35 @@ export const dj = {
 
   // texte -> blob audio (ElevenLabs), avec voix éventuellement remplacée (voix propre à la radio)
   // CACHE : si le texte a déjà été généré pour cette voix (local ou cloud), on le rejoue gratuitement
-  // dispatch vers le moteur courant (avec cache partagé)
-  async say(text, voiceIdOverride) {
-    if (this.engine === 'browser') throw new Error('Moteur navigateur : utiliser _speakBrowser.');
-    if (!this.apiKey) throw new Error('Clé API ' + (ENGINES[this.engine]?.label || this.engine) + ' manquante.');
-    const voice = voiceIdOverride || this.voiceId;
-    const key = 'tts:' + this.engine + '|' + hashStr(voice + '|' + this.model + '|' + text);
-    const hit = await this._cacheLookup(key);
+  // dispatch vers le moteur demandé (avec cache partagé, clé par moteur)
+  async say(text, voiceIdOverride, engineOverride) {
+    const eng = engineOverride || this.engine;
+    if (eng === 'browser') throw new Error('Moteur navigateur : utiliser _speakBrowser.');
+    const key = this.keys[eng];
+    if (!key) throw new Error('Clé API ' + (ENGINES[eng]?.label || eng) + ' manquante.');
+    const voice = voiceIdOverride || this.voices[eng] || (STATIC_VOICES[eng]?.[0]?.id) || (eng === 'elevenlabs' ? DEFAULT_VOICE : '');
+    const model = this.models[eng] || (ENGINES[eng]?.model?.[1] || ENGINES[eng]?.model?.[0]) || DEFAULT_MODEL;
+    const cacheKey = 'tts:' + eng + '|' + hashStr(voice + '|' + model + '|' + text);
+    const hit = await this._cacheLookup(cacheKey);
     if (hit) return b64ToBlob(hit);
+    // le moteur a besoin de SA clé : on passe par les setters temporaires
     const blob = await {
-      elevenlabs: () => this._sayElevenLabs(text, voice),
-      openai:     () => this._sayOpenAI(text, voice),
-      google:     () => this._sayGoogle(text, voice),
-      azure:      () => this._sayAzure(text, voice),
-      deepgram:   () => this._sayDeepgram(text, voice),
+      elevenlabs: () => this._withEngine(eng, key, model, () => this._sayElevenLabs(text, voice)),
+      openai:     () => this._withEngine(eng, key, model, () => this._sayOpenAI(text, voice)),
+      google:     () => this._withEngine(eng, key, model, () => this._sayGoogle(text, voice)),
+      azure:      () => this._withEngine(eng, key, model, () => this._sayAzure(text, voice)),
+      deepgram:   () => this._withEngine(eng, key, model, () => this._sayDeepgram(text, voice)),
       syntonie:   () => this._saySyntonie(text, voice),
-    }[this.engine]();
-    if (this.cache || account.user) { try { this._cacheStore(key, await blobToB64(blob)); } catch { /* ignore */ } }
+    }[eng]();
+    if (this.cache || account.user) { try { this._cacheStore(cacheKey, await blobToB64(blob)); } catch { /* ignore */ } }
     return blob;
+  },
+
+  // exécute fn avec apiKey/model du moteur eng (les méthodes _say* lisent this.apiKey/this.model)
+  _withEngine(eng, key, model, fn) {
+    const curEngine = this.engine, curKeys = this.keys[eng], curModels = this.models[eng];
+    this.engine = eng; // apiKey/model passent par les getters -> lisent keys[eng]/models[eng]
+    return Promise.resolve(fn()).finally(() => { this.engine = curEngine; });
   },
 
   async _sayElevenLabs(text, voice) {
@@ -451,7 +464,7 @@ export const dj = {
   },
 
   async jingle(radioName, genre) {
-    if (this.engine !== 'elevenlabs' || !this.apiKey || !this.jingles || this._quotaOut) return null;
+    if (this.engine !== 'elevenlabs' || !this.apiKey || !this.jingles || this._outEngines.elevenlabs) return null;
     const key = 'jingle:' + hashStr(radioName);
     const hit = await this._cacheLookup(key);
     if (hit) return b64ToBlob(hit); // rejoué gratuitement (local ou cloud)
@@ -509,10 +522,10 @@ export const dj = {
     if (eng === 'browser' || !text || this._quotaOut) return; // navigateur = déjà instantané
     if (!this.keys[eng]) return;
     try {
-      await this.say(text, voiceOverride); // say() met en cache (local + cloud)
-      this._quotaOut = false;
+      await this.say(text, voiceOverride?.voiceId, eng); // say() met en cache (local + cloud)
+      delete this._outEngines[eng];
     } catch (e) {
-      this._quotaOut = true;
+      this._outEngines[eng] = true;
       console.warn('Prefetch ' + eng + ' KO:', e.message);
     }
   },
@@ -520,20 +533,20 @@ export const dj = {
   // ---------- parole unifiée (avec bascule gratuite si quota épuisé) ----------
   async speak(text, playBlob, voiceOverride) {
     const eng = voiceOverride?.engine || this.engine;
-    if (eng === 'browser' || this._quotaOut) { this._lastEngine = 'browser'; return this._speakBrowser(text, voiceOverride?.sysVoice); }
+    const sysVoice = voiceOverride?.sysVoice || this.sysVoice;
+    if (eng === 'browser' || this._outEngines[eng]) { this._lastEngine = 'browser'; return this._speakBrowser(text, sysVoice); }
     try {
-      const blob = await this.say(text, voiceOverride?.voiceId);
-      this._quotaOut = false; // un appel réussi réactive le moteur payant
+      const blob = await this.say(text, voiceOverride?.voiceId, eng);
+      delete this._outEngines[eng]; // un appel réussi réactive le moteur
       this._lastEngine = eng;
       if (blob && playBlob) await playBlob(blob);
       return true;
     } catch (e) {
-      // toute erreur du moteur payant (quota, compte bloqué « unusual activity », réseau…)
-      // -> bascule gratuite pour la session, la radio ne reste jamais sans voix
-      this._quotaOut = true;
+      // erreur du moteur demandé (quota, compte bloqué, réseau…) -> repli navigateur pour CE moteur
+      this._outEngines[eng] = true;
       this._lastEngine = 'browser';
-      console.warn((ENGINES[eng]?.label || eng) + ' indisponible (' + e.message + ') -> voix du navigateur pour la session');
-      return this._speakBrowser(text, voiceOverride?.sysVoice);
+      console.warn((ENGINES[eng]?.label || eng) + ' indisponible (' + e.message + ') -> voix du navigateur');
+      return this._speakBrowser(text, sysVoice);
     }
   },
 

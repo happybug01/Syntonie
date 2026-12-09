@@ -769,7 +769,14 @@ async function startRadio(platformObj, tracks, label, opts = {}) {
     ? generateIdentity(label, buildProfile(tracks)) : null;
   currentRadioName = opts.name || (identity ? identity.name : stationNameFor(label, opts.kind));
   currentAnimator = opts.animator || (identity ? identity.animator : PERSONAS[Math.floor(Math.random() * PERSONAS.length)].name);
-  currentVoice = opts.voice || { engine: dj.engine, voiceId: dj.voiceId, sysVoice: dj.sysVoice };
+  // voix de la radio = moteur ACTUEL ; on garde juste la voix choisie si c'est le même moteur
+  // (évite qu'une vieille radio enregistrée du temps du moteur « navigateur » ne colle au navigateur)
+  const sv = opts.voice;
+  currentVoice = {
+    engine: dj.engine,
+    voiceId: (sv && sv.engine === dj.engine && sv.voiceId) ? sv.voiceId : dj.voiceId,
+    sysVoice: dj.sysVoice,
+  };
   if (!opts.ephemeral) saveRadio(platformObj, tracks, label, currentRadioName, currentAnimator);
   // reprise d'antenne si cette radio a déjà été écoutée
   const existing = getRadios().find(r => r.platform === platformObj.id && r.label === label);
