@@ -817,7 +817,7 @@ async function startRadio(platformObj, tracks, label, opts = {}) {
   const sv = opts.voice;
   currentVoice = {
     engine: dj.engine,
-    voiceId: (sv && sv.engine === dj.engine && sv.voiceId) ? sv.voiceId : dj.voiceId,
+    voiceId: dj.normVoice(dj.engine, (sv && sv.engine === dj.engine) ? sv.voiceId : ''), // voix FR par défaut, même sur les vieilles radios
     sysVoice: dj.sysVoice,
   };
   if (!opts.ephemeral) saveRadio(platformObj, tracks, label, currentRadioName, currentAnimator);

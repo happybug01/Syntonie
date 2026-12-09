@@ -226,6 +226,12 @@ export const dj = {
   set apiKey(v) { this.keys[this.engine] = v; this.save(); },
   get voiceId() { return this.voices[this.engine] || (this.engine === 'elevenlabs' ? DEFAULT_VOICE_FR : (STATIC_VOICES[this.engine]?.[0]?.id || '')); },
   set voiceId(v) { this.voices[this.engine] = v; this.save(); },
+  // normalise une voix (ex: stockée sur une vieille radio) : vide ou ancien défaut EN -> défaut FR du moteur
+  normVoice(eng, voiceId) {
+    const v = voiceId || this.voices[eng] || '';
+    if (eng === 'elevenlabs') return (!v || v === DEFAULT_VOICE) ? DEFAULT_VOICE_FR : v;
+    return v || (STATIC_VOICES[eng]?.[0]?.id || '');
+  },
   get model() { return this.models[this.engine] || (ENGINES[this.engine]?.model?.[1] || ENGINES[this.engine]?.model?.[0] || DEFAULT_MODEL); },
   set model(v) { this.models[this.engine] = v; this.save(); },
 
@@ -349,7 +355,7 @@ export const dj = {
     const key = this.keys[eng];
     if (eng !== 'syntonie' && !key) throw new Error('Clé API ' + (ENGINES[eng]?.label || eng) + ' manquante.');
     let voice = voiceIdOverride || this.voices[eng] || (STATIC_VOICES[eng]?.[0]?.id) || '';
-    if (!voice && eng === 'elevenlabs') voice = await this._frenchElevenLabsVoice(); // défaut = voix FR
+    if (eng === 'elevenlabs' && (!voice || voice === DEFAULT_VOICE)) voice = await this._frenchElevenLabsVoice(); // défaut = voix FR
     const model = this.models[eng] || (ENGINES[eng]?.model?.[1] || ENGINES[eng]?.model?.[0]) || DEFAULT_MODEL;
     const cacheKey = 'tts:' + eng + '|' + hashStr(voice + '|' + model + '|' + text);
     const hit = await this._cacheLookup(cacheKey);
