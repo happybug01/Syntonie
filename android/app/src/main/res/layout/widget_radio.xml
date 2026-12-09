@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:orientation="horizontal" android:gravity="center_vertical"
+  android:padding="12dp" android:background="@drawable/widget_bg"
+  android:layout_width="match_parent" android:layout_height="match_parent">
+
+  <ImageButton android:id="@+id/wPlay" android:layout_width="46dp" android:layout_height="46dp"
+    android:src="@drawable/ic_play" android:background="@drawable/widget_btn_primary_bg"
+    android:contentDescription="Lecture / pause" android:scaleType="center" android:padding="11dp"/>
+
+  <LinearLayout android:orientation="vertical" android:layout_width="0dp" android:layout_weight="1"
+    android:layout_height="wrap_content" android:layout_marginStart="12dp">
+    <TextView android:text="Syntonie" android:textColor="@color/text" android:textStyle="bold"
+      android:textSize="14sp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/wState" android:text="ta radio perso" android:textColor="@color/muted"
+      android:textSize="11sp" android:singleLine="true" android:ellipsize="end"
+      android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="1dp"/>
+  </LinearLayout>
+</LinearLayout>

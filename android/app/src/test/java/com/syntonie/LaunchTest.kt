@@ -38,4 +38,14 @@ class LaunchTest {
     val a = Robolectric.buildActivity(ShareActivity::class.java, i).create().start().resume().get()
     println("LAUNCH OK ShareActivity finishing=${a.isFinishing}")
   }
+
+  @Test
+  fun widgetLayoutsInflate() {
+    val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+    val inf = android.view.LayoutInflater.from(ctx)
+    for (layout in listOf(R.layout.widget_nowplaying, R.layout.widget_radio)) {
+      val v = inf.inflate(layout, null, false)
+      println("WIDGET OK: $layout root=${v.javaClass.simpleName}")
+    }
+  }
 }

@@ -39,10 +39,10 @@ class MainActivity : AppCompatActivity() {
     b.btnGo.setOnClickListener { goFromInput() }
     b.btnDemo.setOnClickListener { launchDemo() }
 
-    // actions du widget écran d'accueil
+    // actions des widgets écran d'accueil
     when (intent?.action) {
-      "com.syntonie.WIDGET_PLAY" -> { Controller.toggle(); NowPlayingWidget.refresh(this) }
-      "com.syntonie.WIDGET_SKIP" -> { Controller.radio?.voice?.stop(); Controller.radio?.skip(); NowPlayingWidget.refresh(this) }
+      "com.syntonie.WIDGET_PLAY" -> { Controller.toggle(); NowPlayingWidget.refresh(this); RadioWidget.refresh(this) }
+      "com.syntonie.WIDGET_SKIP" -> { Controller.radio?.voice?.stop(); Controller.radio?.skip(); NowPlayingWidget.refresh(this); RadioWidget.refresh(this) }
     }
 
     // retour OAuth Spotify
