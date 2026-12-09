@@ -167,7 +167,7 @@ document.getElementById('btn-install')?.addEventListener('click', async () => {
   const args = document.getElementById('install-pop-args');
   const how = document.getElementById('install-pop-how');
   const cta = document.getElementById('install-pop-cta');
-  const APK_URL = 'https://github.com/happybug01/Syntonie/releases/latest/download/Syntonie.apk';
+  const APK_URL = 'Syntonie.apk';
   const rows = (list) => list.map(([i, t]) => `<li><span class="ico">${i}</span>${t}</li>`).join('');
 
   if (isAndroid) {

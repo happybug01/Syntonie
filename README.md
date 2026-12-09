@@ -1,6 +1,6 @@
 # 📻 Syntonie — ta playlist devient une radio
 
-> ## 📱 [⬇ TÉLÉCHARGER L'APK ANDROID — lien direct](https://github.com/happybug01/Syntonie/releases/latest/download/Syntonie.apk)
+> ## 📱 [⬇ TÉLÉCHARGER L'APK ANDROID — lien direct](https://happybug01.github.io/Syntonie/Syntonie.apk)
 > App native (Kotlin, pas une WebView) : lecture écran éteint, contrôles écran verrouillé/Bluetooth/Android Auto, widget accueil, partage « Partager → Syntonie », hors-ligne, voix IA 100 % locale, **mise à jour intégrée** (vérif + téléchargement avec %/Mo/s + install auto, Android 9+). ~10 Mo, gratuit, sans compte Play.
 >
 > ## 🌐 [Ouvrir le site web](https://happybug01.github.io/Syntonie/) — PWA installable (Android + iOS + desktop)
@@ -41,7 +41,7 @@ J'ai déployé sur **GitHub Pages** (pas Cloudflare Pages) : le site 100 % stati
 Deux versions, **deux vraies expériences** :
 
 - **Site web / PWA** (installable, couvre Android + iOS + desktop) : manifest + service worker + icônes fournis, bouton **📲 Installer l'app**.
-- **APK Android 100 % natif** (Kotlin, **pas une WebView**) : ⬇ **[Télécharger Syntonie.apk](https://github.com/happybug01/Syntonie/releases/latest/download/Syntonie.apk)** (build auto à chaque push via `.github/workflows/android.yml`, publié dans la release `apk`).
+- **APK Android 100 % natif** (Kotlin, **pas une WebView**) : ⬇ **[Télécharger Syntonie.apk](https://happybug01.github.io/Syntonie/Syntonie.apk)** (build auto à chaque déploiement, servi directement à la racine du site).
 
 Ce que l'APK fait **en plus** du site :
 
@@ -60,7 +60,7 @@ Installation : télécharge l'APK, ouvre-le, autorise « Installer des applicati
 
 ### 🔄 Mise à jour intégrée à l'APK
 
-L'app vérifie elle-même les nouvelles versions (release GitHub `apk`, fichier `version.json`) dans **🎙️ Antenne → Mise à jour** : version actuelle affichée, bouton « Vérifier », puis téléchargement avec **% / Mo téléchargés / Mo total / Mo restants / Mo/s**, vérification **SHA-256** du fichier, installation via **PackageInstaller** (fenêtre de confirmation système, aucune permission spéciale, **fonctionne dès Android 9 / API 28**), et **suppression automatique de l'ancien APK** une fois la nouvelle version installée et vérifiée (aucun fichier ne s'accumule).
+L'app vérifie elle-même les nouvelles versions (`version.json` servi directement par le site) dans **🎙️ Antenne → Mise à jour** : version actuelle affichée, bouton « Vérifier », puis téléchargement avec **% / Mo téléchargés / Mo total / Mo restants / Mo/s**, vérification **SHA-256** du fichier, installation via **PackageInstaller** (fenêtre de confirmation système, aucune permission spéciale, **fonctionne dès Android 9 / API 28**), et **suppression automatique de l'ancien APK** une fois la nouvelle version installée et vérifiée (aucun fichier ne s'accumule).
 
 Sources natives : `android/` (AGP 8.7.3, Kotlin, Media3 ExoPlayer). Build local : `cd android && ./gradlew :app:assembleDebug`.
 

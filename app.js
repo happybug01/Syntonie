@@ -741,7 +741,7 @@ $('#dj-test').onclick = async () => {
   if (spoke === false) { setStatus(el.djStatus, '⚠️ ' + (dj._lastError || 'Moteur indisponible') + ' — aucune voix jouée (pas de repli navigateur)', true); return; }
   const used = ENGINES[dj._lastEngine || dj.engine]?.label || dj.engine;
   const v = dj.engine === 'browser' ? dj.sysVoice : dj.voiceId;
-  setStatus(el.djStatus, `OK ✔ — moteur : ${used}${v ? ' · voix ' + v : ''}`);
+  setStatus(el.djStatus, `OK ✔ — moteur : ${used}${v ? ' · voix ' + v : ''}${dj._lastFallback ? ' — 🔀 ' + dj._lastFallback : ''}`);
   if (dj.jingles) {
     setStatus(el.djStatus, 'Jingle…');
     const jb = (dj.engine === 'elevenlabs' && dj.apiKey)

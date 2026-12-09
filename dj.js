@@ -212,6 +212,15 @@ const _migrate = (mapKey, oldKey, dflt) => {
 // voix par défaut : FRANÇAIS partout (ElevenLabs Charlotte, Kokoro ff_siwis, Google/Azure fr-FR…)
 const _voices = _migrate('rp.dj.voices', 'rp.dj.voice', DEFAULT_VOICE_FR);
 if (_voices.elevenlabs === DEFAULT_VOICE) _voices.elevenlabs = DEFAULT_VOICE_FR; // ancien défaut auto (Rachel EN) -> FR
+// IA locale Kokoro : toute voix sauvegardée qui n'est pas française (ff_*) retombe sur ff_siwis 🇫🇷
+if (_voices.syntonie && !/^ff/i.test(_voices.syntonie)) _voices.syntonie = 'ff_siwis';
+// idem pour les voix statiques des autres moteurs : si la voix sauvegardée n'existe plus dans la liste,
+// on remet la première de la liste (FR en premier partout)
+for (const eng of ['gtranslate', 'openai', 'azure', 'deepgram', 'google']) {
+  if (_voices[eng] && STATIC_VOICES[eng] && !STATIC_VOICES[eng].some(v => v.id === _voices[eng])) {
+    _voices[eng] = STATIC_VOICES[eng][0].id;
+  }
+}
 
 export const dj = {
   enabled: localStorage.getItem('rp.dj.enabled') === '1',

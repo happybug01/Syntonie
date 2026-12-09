@@ -29,12 +29,10 @@ data class UpdateInfo(
  * puis supprime l'ancien fichier téléchargé une fois la nouvelle version installée.
  */
 object Updater {
-  private const val RELEASE_API = "https://api.github.com/repos/happybug01/Syntonie/releases/tags/apk"
+  // version.json est servi directement par le site (GitHub Pages) — même origine, pas de rate-limit
+  private const val SITE = "https://happybug01.github.io/Syntonie"
+  private const val VERSION_JSON = "$SITE/version.json"
   const val ACTION_INSTALL_RESULT = "com.syntonie.INSTALL_RESULT"
-  private val GH_HEADERS = mapOf(
-    "Accept" to "application/vnd.github+json",
-    "User-Agent" to "Syntonie-Android-App",
-  )
 
   fun updatesDir(ctx: Context): File = File(ctx.cacheDir, "updates").apply { mkdirs() }
 
@@ -47,27 +45,15 @@ object Updater {
     ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "?"
   } catch (e: Exception) { "?" }
 
-  /** Récupère les infos de la dernière version publiée (asset version.json de la release). */
+  /** Récupère les infos de la dernière version publiée (version.json servi par le site). */
   suspend fun fetchLatest(): UpdateInfo? = withContext(Dispatchers.IO) {
     try {
-      val rel = Net.getJsonOrNull(RELEASE_API, GH_HEADERS) ?: return@withContext null
-      val assets = rel.optJSONArray("assets") ?: return@withContext null
-      var versionJsonUrl: String? = null
-      var apkUrl: String? = null
-      for (i in 0 until assets.length()) {
-        val a = assets.getJSONObject(i)
-        when (a.optString("name")) {
-          "version.json" -> versionJsonUrl = a.optString("browser_download_url").takeIf { it.isNotBlank() }
-          "Syntonie.apk" -> apkUrl = a.optString("browser_download_url").takeIf { it.isNotBlank() }
-        }
-      }
-      val vj = versionJsonUrl ?: return@withContext null
-      val j = Net.getJsonOrNull(vj, GH_HEADERS) ?: return@withContext null
+      val j = Net.getJsonOrNull(VERSION_JSON, mapOf("User-Agent" to "Syntonie-Android-App")) ?: return@withContext null
       UpdateInfo(
         versionCode = j.getInt("versionCode"),
         versionName = j.optString("versionName", "?"),
         size = j.optLong("size", 0L),
-        url = apkUrl ?: j.optString("url"),
+        url = j.optString("url", "$SITE/Syntonie.apk"),
         sha256 = j.optString("sha256", ""),
         minSdk = j.optInt("minSdk", 24),
       )

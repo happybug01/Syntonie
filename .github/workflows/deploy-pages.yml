@@ -41,6 +41,34 @@ jobs:
           "
           ls -la icon*.png
 
+      - name: Build de l'APK Android (si ça échoue, le site se déploie quand même sans APK)
+        run: |
+          set +e
+          sudo apt-get update -qq && sudo apt-get install -y -qq openjdk-21-jdk-headless unzip >/dev/null 2>&1
+          export ANDROID_HOME=/opt/android-sdk
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          curl -sSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/ct.zip
+          unzip -q /tmp/ct.zip -d "$ANDROID_HOME/cmdline-tools"
+          mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          curl -sSL https://services.gradle.org/distributions/gradle-8.10.2-bin.zip -o /tmp/gradle.zip
+          sudo unzip -q /tmp/gradle.zip -d /opt
+          cd android
+          /opt/gradle-8.10.2/bin/gradle :app:assembleDebug --no-daemon
+          cd ..
+          if [ -f android/app/build/outputs/apk/debug/app-debug.apk ]; then
+            cp android/app/build/outputs/apk/debug/app-debug.apk Syntonie.apk
+            VC=$(grep -oE 'versionCode +[0-9]+' android/app/build.gradle | grep -oE '[0-9]+')
+            VN=$(grep -oE 'versionName +"[^"]+"' android/app/build.gradle | sed -E 's/.*"([^"]+)".*/\1/')
+            SIZE=$(stat -c%s Syntonie.apk)
+            SHA=$(sha256sum Syntonie.apk | cut -d' ' -f1)
+            printf '{"versionCode": %s, "versionName": "%s", "size": %s, "sha256": "%s", "minSdk": 24, "url": "https://happybug01.github.io/Syntonie/Syntonie.apk"}\n' "$VC" "$VN" "$SIZE" "$SHA" > version.json
+            echo "APK prêt : v$VN (code $VC)"
+          else
+            echo "⚠️ build APK a échoué — le site sera déployé sans Syntonie.apk"
+          fi
+
       - name: Upload du site (racine du dépôt)
         uses: actions/upload-pages-artifact@v3
         with:

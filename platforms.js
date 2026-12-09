@@ -89,6 +89,21 @@ export const spotify = {
   // À appeler au chargement de la page : finalise le retour OAuth.
   async handleCallback() {
     const q = new URLSearchParams(location.search);
+    // Spotify a refusé la connexion (client_id inconnu / redirect_uri non enregistré sur CET appareil…)
+    const oauthError = q.get('error');
+    if (oauthError) {
+      history.replaceState(null, '', location.pathname);
+      if (oauthError === 'invalid_client' && this.clientId !== this.defaultClientId) {
+        // le Client ID perso (synchronisé depuis un autre appareil) n'est pas enregistré pour cette URL :
+        // on retombe sur le Client ID partagé et on relance la connexion automatiquement
+        localStorage.removeItem('rp.spotify.clientId');
+        this.clientId = this.defaultClientId;
+        window.dispatchEvent(new CustomEvent('rp-change'));
+        setTimeout(() => this.startAuth().catch(() => {}), 400);
+        return 'retry-default-client';
+      }
+      throw new Error('Spotify a refusé la connexion : ' + oauthError);
+    }
     const code = q.get('code'), state = q.get('state');
     let saved = null;
     try { saved = JSON.parse(sessionStorage.getItem('rp.pkce') || 'null'); } catch { saved = null; }
@@ -101,7 +116,19 @@ export const spotify = {
         code, redirect_uri: saved.redirect, code_verifier: saved.verifier,
       }),
     });
-    if (!res.ok) throw new Error('Échange du code Spotify impossible (' + res.status + ')');
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      if (body.error === 'invalid_client' && this.clientId !== this.defaultClientId) {
+        localStorage.removeItem('rp.spotify.clientId');
+        this.clientId = this.defaultClientId;
+        window.dispatchEvent(new CustomEvent('rp-change'));
+        sessionStorage.removeItem('rp.pkce');
+        history.replaceState(null, '', location.pathname);
+        setTimeout(() => this.startAuth().catch(() => {}), 400);
+        return 'retry-default-client';
+      }
+      throw new Error('Échange du code Spotify impossible (' + res.status + (body.error ? ' : ' + body.error : '') + ')');
+    }
     this._saveToken(await res.json());
     sessionStorage.removeItem('rp.pkce');
     history.replaceState(null, '', location.pathname);
