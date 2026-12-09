@@ -1060,10 +1060,10 @@ export async function resolveList(items, onProgress) {
 // marche est mémorisée en localStorage. Réponses normalisées :
 // [{ id: videoId, title, dur: secondes }]
 // ============================================================
+// Instances testées vivantes (CORS * + contenu réel) — l'instance qui marche est mémorisée (rp.yt.api)
 const YT_APIS = [
   { t: 'piped', b: 'https://api.piped.private.coffee' },
   { t: 'piped', b: 'https://pipedapi.ducks.party' },
-  { t: 'invidious', b: 'https://invidious.f5.si' },
 ];
 
 function ytApisOrdered() {
