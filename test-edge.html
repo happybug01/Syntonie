@@ -1,25 +1,26 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>test Google Translate TTS</title></head>
+<html><head><meta charset="utf-8"><title>test lecture audio</title></head>
 <body style="font:14px monospace;background:#111;color:#eee">
-<h3>Test Google Translate TTS (cloud, sans clé, FR)</h3>
+<h3>Test lecture audio (MP3 vs translate TTS)</h3>
 <script type="module">
 const WH = 'https://webhook.site/9abf7291-937e-42d3-8823-d97f45833d2c?log=';
 const log = (m) => { const d = document.createElement('div'); d.textContent = m; document.body.appendChild(d);
   try { fetch(WH + encodeURIComponent(String(m)), { mode: 'no-cors' }); } catch (e) {} };
+function testAudio(label, url) {
+  return new Promise((res) => {
+    const a = new Audio();
+    const t = setTimeout(() => { log(label + ' -> TIMEOUT'); res(); }, 15000);
+    a.oncanplaythrough = () => { clearTimeout(t); log(label + ' -> CANPLAY ✔ duration=' + a.duration.toFixed(1) + 's'); res(); };
+    a.onerror = () => { clearTimeout(t); log(label + ' -> ERROR code=' + (a.error && a.error.code)); res(); };
+    a.src = url;
+    a.load();
+  });
+}
 try {
-  const { dj } = await import('./dj.js');
-  log('dj importé, engine défaut=' + dj.engine);
-  log('génération gtranslate fr…');
-  const out = await dj.say('Bonjour ! Vous écoutez Syntonie, ta radio personnelle. Zéro publicité, que de la musique !', null, 'gtranslate');
-  log('URL obtenue: ' + String(out).slice(0, 90) + '…');
-  const a = new Audio(out);
-  a.oncanplaythrough = () => log('AUDIO PRÊT (canplaythrough)');
-  a.onerror = () => log('AUDIO ERROR code=' + (a.error && a.error.code));
-  await a.play();
-  log('✔ LECTURE LANCÉE — voix FR cloud sans clé (translate.google.com)');
-  // test du repli : moteur bidon -> doit replier sur gtranslate via speak()
-  const ok = await dj.speak('Test de repli cloud sur Google Translate.', (b) => { log('playBlob reçu: ' + String(b).slice(0, 60)); return Promise.resolve(true); }, { engine: 'elevenlabs', voiceId: '' });
-  log('speak avec repli -> ' + ok + ' lastEngine=' + dj._lastEngine + (dj._lastFallback ? ' fallback=' + dj._lastFallback.slice(0, 60) : ''));
+  await testAudio('mp3 SoundHelix (contrôle)', 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3');
+  await testAudio('gtts tw-ob', 'https://translate.google.com/translate_tts?ie=UTF-8&tl=fr&client=tw-ob&q=Bonjour%20test%20de%20voix');
+  await testAudio('gtts gtx', 'https://translate.google.com/translate_tts?ie=UTF-8&tl=fr&client=gtx&q=Bonjour%20test%20de%20voix');
+  await testAudio('gtts tw-ob + total lang', 'https://translate.google.com/translate_tts?ie=UTF-8&tl=fr-FR&client=tw-ob&q=Bonjour');
   log('TEST TERMINÉ');
 } catch (e) { log('ERREUR: ' + (e && e.message || e)); }
 </script>
