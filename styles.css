@@ -499,3 +499,32 @@ input[type='range']::-moz-range-thumb {
 
 /* modales : ombre colorée subtile */
 .modal-box { box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(139, 124, 246, 0.08), 0 0 80px rgba(139, 124, 246, 0.07); }
+
+/* ============================================================
+   MOBILE — zones sûres (encoche), cibles tactiles, iOS
+   ============================================================ */
+.screen { padding-top: calc(22px + env(safe-area-inset-top, 0px)); }
+body { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.toast { bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
+
+@media (pointer: coarse) {
+  /* évite le zoom auto iOS au focus des champs */
+  input, select, textarea { font-size: 16px; }
+  .btn { min-height: 42px; }
+  .ctl { width: 58px; height: 58px; }
+  .ctl.small { width: 48px; height: 48px; }
+  .ctl.play { width: 82px; height: 82px; }
+  .chip { padding: 10px 16px; }
+  .queue li { padding: 11px 8px; }
+  .picker-list li { padding: 11px 8px; }
+  .art-wrap { touch-action: pan-y; } /* swipe horizontaux = gestures, vertical = scroll */
+  .radios-list li { padding: 14px; }
+}
+
+#ios-install-hint {
+  position: sticky; top: 0; z-index: 50;
+  margin: 0 auto 14px; max-width: 1080px;
+  padding: 10px 16px; font-size: 0.85rem;
+  background: rgba(139, 124, 246, 0.14); border: 1px solid rgba(139, 124, 246, 0.4);
+  border-radius: 12px; color: var(--text);
+}

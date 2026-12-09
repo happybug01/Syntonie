@@ -2,7 +2,8 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <!-- no-referrer : indispensable pour Google Translate TTS (translate_tts renvoie 404 si un Referer étranger est envoyé) -->
 <meta name="referrer" content="no-referrer">
 <title>Syntonie — ta playlist devient une radio</title>
@@ -12,7 +13,6 @@
 <meta name="theme-color" content="#07070c">
 <meta name="description" content="Syntonie transforme tes playlists (Spotify, Deezer, Apple Music, YouTube, SoundCloud, fichier CSV…) en radios perso infinies avec animateur IA, jingles et zéro pub. Gratuit, sans compte requis.">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Syntonie">
 <link rel="apple-touch-icon" href="icon.svg">
@@ -22,6 +22,8 @@
 </head>
 <body>
 <div class="bg-glow" aria-hidden="true"></div>
+<div id="ios-install-hint" class="hidden">📲 Installe Syntonie sur ton iPhone : touche <b>Partager</b> ↓ puis <b>« Sur l'écran d'accueil »</b>.
+  <button class="btn ghost small" id="ios-hint-close" style="margin-left:8px">OK</button></div>
 
 <!-- ============ ÉCRAN ACCUEIL ============ -->
 <section id="screen-home" class="screen active">

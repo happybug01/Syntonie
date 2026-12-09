@@ -966,6 +966,7 @@ function handleRadioEvent(ev) {
 el.art.onerror = () => { if (el.art.src !== PLACEHOLDER_ART) el.art.src = PLACEHOLDER_ART; };
 function renderNowPlaying(t, reasons) {
   el.art.src = t.albumArt || PLACEHOLDER_ART;
+  updateMediaSession();
   el.npTitle.textContent = t.title;
   el.npArtist.textContent = t.artist + (t.album ? ' · ' + t.album : '');
   el.npWhy.textContent = reasons?.length ? 'Pourquoi ce morceau : ' + reasons.slice(0, 3).join(' · ') : '';
@@ -1197,55 +1198,56 @@ $('#btn-back').onclick = () => { saveStateNow(); player.stopVoice(); dj.stop(); 
 el.profilePanel && ($('#btn-profile-toggle').onclick = () => el.profilePanel.classList.toggle('hidden'));
 
 player.on('ended', () => radio?.next());
-let lastStateSave = 0;
-player.on('tick', () => {
-  const d = player.durationMs, p = player.positionMs;
-  el.timeCur.textContent = fmtTime(p);
-  el.timeDur.textContent = fmtTime(d);
-  if (d && document.activeElement !== el.seek) el.seek.value = Math.round((p / d) * 1000);
-  if (d) {
-    const r = Math.min(1, p / d);
-    setRing(r);
-    // remplissage de la barre de progression
-    el.seek.style.background = `linear-gradient(90deg, var(--accent) ${r * 100}%, rgba(255,255,255,0.12) ${r * 100}%)`;
-  }
-  if (Date.now() - lastStateSave > 5000) { lastStateSave = Date.now(); scheduleSaveState(); } // position toutes les 5 s
-});
-player.on('play', () => {
-  el.btnPlay.textContent = '⏸'; el.artWrap.classList.add('playing');
-  // badge de la source audio réellement utilisée
-  const label = { spotify: 'Spotify Premium', deezer: 'Deezer', youtube: '▶ YouTube intégral', html: '⏱ extrait 30 s' }[player.mode] || player.mode;
-  if (el.srcBadge) el.srcBadge.textContent = label;
-});
-player.on('pause', () => { el.btnPlay.textContent = '▶'; el.artWrap.classList.remove('playing'); });
 
-// ---------- source audio (auto / YouTube intégral / extraits 30 s) ----------
-// Deux sélecteurs (accueil + écran radio) synchronisés via rp.playback
-const PLAYBACK_MSGS = {
-  auto: '🔀 Source auto : Premium si dispo, sinon YouTube intégral gratuit, sinon extrait 30 s',
-  youtube: '▶ Morceaux entiers via YouTube (gratuit, sans compte) — idéal sans Premium',
-  preview: '⏱ Extraits 30 s uniquement',
-};
-function setPlaybackMode(v, announce) {
-  localStorage.setItem('rp.playback', v);
-  if (el.playbackMode.value !== v) el.playbackMode.value = v;
-  if (el.playbackModeHome && el.playbackModeHome.value !== v) el.playbackModeHome.value = v;
-  account.touch();
-  if (announce) toast(PLAYBACK_MSGS[v]);
+// ============================================================
+// MOBILE COMPLÈTE : Media Session (écran verrouillé / notif),
+// Wake Lock (écran allumé en lecture), gestes tactiles sur le vinyle,
+// bannière d'installation iOS, raccourcis ?demo=1 / ?dj=1
+// ============================================================
+function updateMediaSession() {
+  if (!('mediaSession' in navigator)) return;
+  const t = radio?.current;
+  try {
+    navigator.mediaSession.metadata = t ? new MediaMetadata({
+      title: t.title || 'Syntonie',
+      artist: t.artist || '',
+      album: currentRadioName,
+      artwork: [
+        { src: t.albumArt || 'icon-192.png', sizes: '192x192' },
+        { src: t.albumArt || 'icon-512.png', sizes: '512x512' },
+      ],
+    }) : new MediaMetadata({ title: 'Syntonie', artist: 'Ta radio perso', album: 'Syntonie' });
+    navigator.mediaSession.playbackState = player.playing ? 'playing' : 'paused';
+  } catch { /* ignore */ }
 }
-el.playbackMode.value = localStorage.getItem('rp.playback') || 'auto';
-el.playbackMode.onchange = () => setPlaybackMode(el.playbackMode.value, true);
-if (el.playbackModeHome) {
-  el.playbackModeHome.value = el.playbackMode.value;
-  el.playbackModeHome.onchange = () => setPlaybackMode(el.playbackModeHome.value, true);
-}
+for (const [act, h] of [
+  ['play', () => player.resume()],
+  ['pause', () => player.pause()],
+  ['stop', () => player.pause()],
+  ['nexttrack', () => { player.stopVoice(); dj.stop(); playToken++; radio?.skip(); }],
+  ['previoustrack', () => player.seek(0)],
+]) { try { navigator.mediaSession?.setActionHandler?.(act, h); } catch { /* action non supportée */ } }
 
-// ---------- PWA : service worker + installation ----------
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+let wakeLock = null;
+async function setWakeLock(on) {
+  try {
+    if (on && 'wakeLock' in navigator && !document.hidden) wakeLock = await navigator.wakeLock.request('screen');
+    else if (wakeLock) { await wakeLock.release().catch(() => {}); wakeLock = null; }
+  } catch { /* Wake Lock non dispo (iOS…) */ }
 }
-let deferredInstall = null;
-window.addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault();
-  deferredInstall = e;
-  const b = document.getElementById('btn-install');
+document.addEventListener('visibilitychange', () => { if (!document.hidden && player.playing) setWakeLock(true); });
+
+player.on('play', () => { setWakeLock(true); updateMediaSession(); });
+player.on('pause', () => { setWakeLock(false); updateMediaSession(); });
+
+// gestes sur le vinyle : 👆 double-tap = play/pause · swipe droite = 👍 · swipe gauche = ⏭
+(() => {
+  const aw = el.artWrap;
+  if (!aw) return;
+  let sx = 0, sy = 0, lastTap = 0;
+  aw.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; sx = t.clientX; sy = t.clientY; }, { passive: true });
+  aw.addEventListener('touchend', (e) => {
+    const t = e.changedTouches[0];
+    const dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
+      const now = Date.now();
