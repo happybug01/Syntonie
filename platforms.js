@@ -1223,6 +1223,54 @@ export async function ytFindTrack(track) {
 }
 
 // ============================================================
+// Extrait 30 s de SECOURS via l'API publique Deezer.
+// api.deezer.com ne renvoie PAS de header CORS pour un fetch navigateur -> JSONP
+// (paramètre callback=). Le CDN des previews (cdnt-preview.dzcdn.net) envoie
+// Access-Control-Allow-Origin: * -> lisible directement dans un <audio>.
+// ============================================================
+function jsonp(url) {
+  return new Promise((resolve, reject) => {
+    const cb = '__dzjp' + Math.random().toString(36).slice(2);
+    const s = document.createElement('script');
+    const timer = setTimeout(() => { cleanup(); reject(new Error('Deezer JSONP timeout')); }, 10000);
+    const cleanup = () => { clearTimeout(timer); try { delete window[cb]; } catch { window[cb] = undefined; } s.remove(); };
+    window[cb] = (data) => { cleanup(); resolve(data); };
+    s.onerror = () => { cleanup(); reject(new Error('Deezer JSONP erreur réseau')); };
+    s.src = url + (url.includes('?') ? '&' : '?') + 'callback=' + cb;
+    document.head.appendChild(s);
+  });
+}
+
+// URL d'extrait 30 s Deezer pour un morceau quelconque (cache local par track.id). null si rien trouvé.
+export async function deezerPreviewFor(track) {
+  try {
+    let map = {};
+    try { map = JSON.parse(localStorage.getItem('rp.dz.prev') || '{}'); } catch { /* ignore */ }
+    if (track.id in map) return map[track.id] || null;
+    const q = (track.artist + ' ' + track.title).slice(0, 120);
+    const j = await jsonp('https://api.deezer.com/search?q=' + encodeURIComponent(q) + '&limit=8');
+    const data = (j && j.data) || [];
+    const title = (track.title || '').toLowerCase();
+    const artist = (track.artist || '').toLowerCase().split(',')[0];
+    const durS = track.durationMs ? track.durationMs / 1000 : 0;
+    let best = null, bestScore = -Infinity;
+    for (const t of data) {
+      const tt = (t.title || '').toLowerCase();
+      let score = 0;
+      if (title && tt.includes(title)) score += 3;
+      if (artist && (t.artist && t.artist.name || '').toLowerCase().includes(artist)) score += 2;
+      if (t.preview) score += 1;
+      if (durS && t.duration) { const d = Math.abs(t.duration - durS) / durS; if (d < 0.1) score += 2; else if (d < 0.3) score += 1; }
+      if (score > bestScore) { bestScore = score; best = t; }
+    }
+    const url = (best && best.preview) || (data.find(t => t.preview) || {}).preview || null;
+    map[track.id] = url || '';
+    try { localStorage.setItem('rp.dz.prev', JSON.stringify(map)); } catch { /* ignore */ }
+    return url;
+  } catch { return null; }
+}
+
+// ============================================================
 // MODE DÉMO (aucun compte requis)
 // ============================================================
 export const DEMO_TRACKS = [

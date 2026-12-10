@@ -1012,6 +1012,8 @@ async function playCurrent(track, reasons) {
     }
   }
   const wantVoice = dj.enabled && voiceEngineOk && localReady && (first || djCounter % dj.frequency === 0);
+  // voix = réglages DJ ACTUELS : si tu changes moteur/voix dans 🎙️ Antenne, la radio suit tout de suite
+  const liveVoice = { engine: dj.engine, voiceId: dj.normVoice(dj.engine, ''), sysVoice: dj.sysVoice };
   if (wantVoice) {
     el.djLive.textContent = '🎙️';
     el.djLive.classList.remove('hidden');
@@ -1041,7 +1043,7 @@ async function playCurrent(track, reasons) {
         const text = chooseDjText(ctx, prevCluster, curCluster, first);
         if (my !== playToken) return;
         el.djLive.textContent = '🎙️';
-        const spoke = await dj.speak(text, (b) => player.playVoice(b), currentVoice);
+        const spoke = await dj.speak(text, (b) => player.playVoice(b), liveVoice);
         if (my !== playToken) return;
         // repli cloud sur Edge TTS : on le signale UNE fois, clairement
         if (spoke && dj._lastFallback && !warnedDj.has('fallback')) {
@@ -1049,8 +1051,8 @@ async function playCurrent(track, reasons) {
           toast('🔀 ' + dj._lastFallback);
         }
         // moteur en erreur : on affiche l'erreur UNE fois, et on passe au morceau (pas de voix du navigateur)
-        if (spoke === false && dj._lastError && !warnedDj.has(currentVoice.engine)) {
-          warnedDj.add(currentVoice.engine);
+        if (spoke === false && dj._lastError && !warnedDj.has(liveVoice.engine)) {
+          warnedDj.add(liveVoice.engine);
           toast('⚠️ ' + dj._lastError + ' — pas de voix ce coup-ci, la musique continue 📻');
         }
       }
@@ -1113,7 +1115,8 @@ function prefetchNextDj() {
       artist: next.artist, title: next.title, reasons: [],
     };
     const text = chooseDjText(ctx, prevCluster, radio.clusterOf(next), false);
-    dj.warm(text, currentVoice); // feu-et-oubli : met en cache pour le prochain morceau
+    // prefetch avec la voix ACTUELLE (cache key = moteur|voix|texte, donc toujours le bon)
+    dj.warm(text, { engine: dj.engine, voiceId: dj.normVoice(dj.engine, ''), sysVoice: dj.sysVoice }); // feu-et-oubli
   }).catch(() => {});
 }
 

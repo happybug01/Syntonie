@@ -7,7 +7,7 @@
 //  • sinon            -> <audio> avec extrait 30 s (preview)
 //  + analyseur Web Audio pour le visualiseur
 // ============================================================
-import { ytFindTrack } from './platforms.js';
+import { ytFindTrack, deezerPreviewFor } from './platforms.js';
 
 export class Player {
   constructor() {
@@ -204,14 +204,15 @@ export class Player {
         if (!host) {
           host = document.createElement('div');
           host.id = 'yt-audio-host';
-          host.style.cssText = 'position:fixed;right:6px;bottom:6px;width:4px;height:4px;opacity:0.02;overflow:hidden;pointer-events:none;z-index:2147483647';
+          // taille non nulle dans le viewport : Chrome refuse de lire une vidéo "invisible" (trop petit / masqué)
+          host.style.cssText = 'position:fixed;right:6px;bottom:6px;width:64px;height:36px;opacity:0.05;overflow:hidden;pointer-events:none;z-index:2147483647';
           document.body.appendChild(host);
         }
         this._yt = await new Promise((res, rej) => {
           const timer = setTimeout(() => rej(new Error('YT player timeout')), 12000);
           const p = new window.YT.Player(host, {
-            width: 4, height: 4,
-            playerVars: { controls: 0, disablekb: 1, rel: 0, modestbranding: 1, playsinline: 1, iv_load_policy: 3 },
+            width: 64, height: 36,
+            playerVars: { controls: 0, disablekb: 1, rel: 0, modestbranding: 1, playsinline: 1, iv_load_policy: 3, origin: location.origin },
             events: {
               onReady: (e) => { clearTimeout(timer); res(e.target); },
               onError: (e) => { clearTimeout(timer); rej(new Error('YT player erreur ' + (e && e.data))); },
@@ -303,10 +304,13 @@ export class Player {
       }
     }
     this.mode = 'html';
-    if (!track.previewUrl) throw new Error('Pas d\'extrait audio pour ce morceau.');
+    // extrait 30 s : preview Spotify/Deezer d'abord, sinon preview Deezer trouvé par recherche (JSONP)
+    let url = track.previewUrl;
+    if (!url) { try { url = await deezerPreviewFor(track); } catch { url = null; } }
+    if (!url) throw new Error('Pas d\'extrait audio pour ce morceau (et YouTube indisponible).');
     this._ensureAnalyser();
     this._wantPlay = true;
-    this.audio.src = track.previewUrl;
+    this.audio.src = url;
     await this.audio.play();
   }
 
