@@ -243,9 +243,11 @@ async function loadMyPlaylists() {
   const items = [{ id: '__liked__', name: '♥ Mes titres likés', count: '…', cover: '', owner: 'Spotify' }, ...list];
   setStatus(el.statusSpotify, `${list.length} playlists trouvées — coche une ou plusieurs 👇`);
   showPicker('Spotify — coche une ou plusieurs playlists', items, { type: 'spotify', multi: true }, async (item) => {
-    setStatus(el.statusSpotify, `Analyse de « ${item.name} »…`);
-    const { name, tracks } = await tracksForItem(spotify, item);
-    startRadio(spotify, tracks, name, item.id === '__liked__' ? { kind: 'liked' } : {});
+    try {
+      setStatus(el.statusSpotify, `Analyse de « ${item.name} »…`);
+      const { name, tracks } = await tracksForItem(spotify, item);
+      await startRadio(spotify, tracks, name, item.id === '__liked__' ? { kind: 'liked' } : {});
+    } catch (e) { setStatus(el.statusSpotify, '⚠️ ' + e.message, true); toast('⚠️ ' + e.message); }
   }, (items) => launchRadios(spotify, items));
 }
 
@@ -522,7 +524,7 @@ function renderPicker(items) {
     const li = document.createElement('li');
     const multi = pickerCtx?.multi && it.id !== '__flow__';
     li.innerHTML = `${multi ? '<input type="checkbox" class="pl-check">' : ''}<img src="${esc(it.cover || PLACEHOLDER_ART)}" onerror="this.src='${PLACEHOLDER_ART}'" alt="">
-      <div><div class="pl-name"></div><div class="pl-meta">${esc(it.count || 0)} morceaux${it.owner ? ' · ' + esc(it.owner) : ''}</div></div>`;
+      <div><div class="pl-name"></div><div class="pl-meta">${esc(it.count || 0)} morceaux${it.owner ? ' · ' + esc(it.owner) : ''}</div></div>${multi ? '<button class="btn ghost small pl-play" title="Créer cette radio maintenant">▶</button>' : ''}`;
     li.querySelector('.pl-name').textContent = it.name;
     if (multi) {
       const cb = li.querySelector('.pl-check');
@@ -532,6 +534,7 @@ function renderPicker(items) {
         if (cb.checked) pickerCtx.selected.add(it.id); else pickerCtx.selected.delete(it.id);
         updatePickerMultiBtn();
       };
+      li.querySelector('.pl-play').onclick = (e) => { e.stopPropagation(); pickerCtx.onPick && pickerCtx.onPick(it); };
     } else {
       li.onclick = () => pickerCtx && pickerCtx.onPick(it);
     }
@@ -853,27 +856,38 @@ async function tracksForItem(platformObj, item) {
 // ============================================================
 async function launchRadios(platformObj, items) {
   el.picker.classList.add('hidden');
-  let created = 0, first = true;
+  let created = 0, first = true, firstErr = null;
   for (const [i, item] of items.entries()) {
     toast(`📻 ${i + 1}/${items.length} — analyse de « ${item.name} »…`);
     try {
       const { name, tracks } = await tracksForItem(platformObj, item);
-      if (!tracks || !tracks.length) continue;
+      if (!tracks || !tracks.length) { toast(`⚠️ « ${item.name} » : aucun morceau récupéré (vide ou privée ?)`); continue; }
       const prof = buildProfile(tracks);
       const identity = item.id === '__liked__'
         ? { name: stationNameFor(name || item.name, 'liked'), animator: generateIdentity(name || item.name, prof).animator }
         : generateIdentity(name || item.name, prof);
       if (first) {
         first = false;
-        startRadio(platformObj, tracks, name || item.name, { name: identity.name, animator: identity.animator });
+        startRadio(platformObj, tracks, name || item.name, { name: identity.name, animator: identity.animator })
+          .catch(e => { console.warn('startRadio', e); toast(`⚠️ « ${item.name} » : ${e.message}`); });
       } else {
         saveRadio(platformObj, tracks, name || item.name, identity.name, identity.animator);
       }
       created++;
-    } catch (e) { console.warn('playlist « ' + item.name + ' »:', e.message); }
+    } catch (e) {
+      console.warn('playlist « ' + item.name + ' »:', e.message);
+      firstErr = firstErr || e;
+      toast(`⚠️ « ${item.name} » : ${e.message}`);
+    }
   }
   renderMyRadios();
-  toast(created ? `✅ ${created} radio${created > 1 ? 's créées' : ' créée'} — dans « Mes stations » 👆` : 'Aucune radio créée 😕');
+  if (created) {
+    toast(`✅ ${created} radio${created > 1 ? 's créées' : ' créée'} — dans « Mes stations » 👆`);
+  } else {
+    const msg = `Aucune radio créée 😕${firstErr ? ' — ' + firstErr.message : ''}`;
+    toast(msg);
+    if (platformObj.id === 'spotify') setStatus(el.statusSpotify, msg, true);
+  }
 }
 
 // ============================================================

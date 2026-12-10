@@ -197,7 +197,13 @@ export const spotify = {
     let res = await doFetch();
     if (res.status === 401) { await this._refresh(); t = this._token(); res = await doFetch(); }
     if (res.status === 204) return null;
-    if (!res.ok) { const e = new Error('Spotify API ' + res.status); e.status = res.status; throw e; }
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      const msg = body?.error?.message || (typeof body?.error === 'string' ? body.error : '');
+      const e = new Error('Spotify API ' + res.status + (msg ? ' — ' + msg : ''));
+      e.status = res.status;
+      throw e;
+    }
     return res.json();
   },
 
@@ -249,16 +255,27 @@ export const spotify = {
   },
 
   async playlistTracks(id) {
-    const out = [];
-    let url = `/playlists/${id}/tracks?limit=100&fields=items(track(id,name,uri,preview_url,duration_ms,popularity,artists(id,name),album(name,images,release_date))),next`;
-    while (url) {
-      const r = await this.api(url);
-      for (const it of r.items || []) {
-        const t = it.track;
-        if (!t || !t.id) continue;
-        out.push(this._normalize(t));
+    const grab = async (startUrl) => {
+      const out = [];
+      let url = startUrl;
+      while (url) {
+        const r = await this.api(url);
+        for (const it of r.items || []) {
+          const t = it.track;
+          if (!t || !t.id) continue;
+          out.push(this._normalize(t));
+        }
+        url = r.next || null;
       }
-      url = r.next || null;
+      return out;
+    };
+    let out;
+    try {
+      out = await grab(`/playlists/${id}/tracks?limit=100&fields=items(track(id,name,uri,preview_url,duration_ms,popularity,artists(id,name),album(name,images,release_date))),next`);
+    } catch (e) {
+      // repli : requête standard sans fields (plus robuste selon les comptes)
+      out = await grab(`/playlists/${id}/tracks?limit=100`);
+      if (!out.length) throw e; // on remonte l'erreur d'origine si le repli aussi échoue
     }
     // enrichissements : genres des artistes + audio features (peuvent être restreints)
     await this._enrich(out);
