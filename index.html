@@ -74,6 +74,7 @@
       <div class="card-actions">
         <button class="btn primary" id="btn-spotify-connect">Se connecter</button>
         <button class="btn ghost small" id="btn-spotify-config">Client ID…</button>
+        <button class="btn ghost small hidden" id="btn-spotify-disconnect" aria-label="Se déconnecter de Spotify">Se déconnecter</button>
       </div>
       <p class="status" id="status-spotify"></p>
     </article>
@@ -336,6 +337,7 @@
     <div class="row">
       <input type="text" id="input-client-id" aria-label="Client ID Spotify" placeholder="Client ID Spotify (32 caractères hex)">
       <button class="btn primary" id="btn-save-client-id">Enregistrer</button>
+      <button class="btn ghost small" id="btn-reset-client-id" aria-label="Revenir au Client ID partagé intégré">↺ Client ID partagé</button>
     </div>
     <p class="hint">💡 Laisse vide pour utiliser le Client ID partagé intégré à Syntonie. Une <strong>clé perso</strong> ne marche que si la Redirect URI ci-dessus est enregistrée dans <em>ton</em> app Spotify — sinon Spotify répond « invalid_client » et Syntonie retombe automatiquement sur le Client ID partagé.</p>
     <p class="status" id="status-modal"></p>

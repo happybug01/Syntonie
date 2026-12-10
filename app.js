@@ -200,7 +200,14 @@ $('#btn-spotify-connect').onclick = async () => {
     await spotify.me();
     await loadMyPlaylists();
   } catch (e) {
-    setStatus(el.statusSpotify, e.message, true);
+    // session morte (token/client synchronisé depuis un autre appareil et refusé par Spotify)
+    // -> recover() nettoie tout et relance l'OAuth avec le Client ID partagé
+    if (e.reauth || /invalid_client|invalid_grant|expir/i.test(e.message || '')) {
+      setStatus(el.statusSpotify, '⚠️ Session Spotify invalide — reconnexion automatique…', true);
+      spotify.recover(e.message || 'session invalide').catch(() => {});
+    } else {
+      setStatus(el.statusSpotify, e.message, true);
+    }
   }
 };
 

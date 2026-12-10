@@ -522,4 +522,41 @@ window.SYN_boot = async function boot() {
     loadSharedRadio();
   } catch (e) { console.warn('boot2:', e); }
 };
+
+// ---------- Spotify : déconnexion + retour au Client ID partagé + label du bouton ----------
+(() => {
+  const btnDisc = document.getElementById('btn-spotify-disconnect');
+  const btnConn = document.getElementById('btn-spotify-connect');
+  const refreshSpotifyBtn = () => {
+    const on = SYN.spotify.hasToken();
+    if (btnConn) btnConn.textContent = on ? 'Spotify connecté ✔ — recharger mes playlists' : 'Se connecter';
+    if (btnDisc) btnDisc.classList.toggle('hidden', !on);
+  };
+  if (btnDisc) btnDisc.onclick = () => {
+    SYN.spotify.disconnect();
+    SYN.toast('Spotify déconnecté 👋 — reconnecte-toi pour retrouver tes playlists');
+    refreshSpotifyBtn();
+    const st = document.getElementById('status-spotify');
+    if (st) { st.textContent = ''; st.classList.remove('error'); }
+    document.getElementById('playlist-picker')?.classList.add('hidden');
+  };
+  const btnReset = document.getElementById('btn-reset-client-id');
+  if (btnReset) btnReset.onclick = () => {
+    const r = SYN.spotify.setClientId('');
+    document.getElementById('input-client-id').value = '';
+    const sm = document.getElementById('status-modal');
+    if (sm) { sm.textContent = r.msg; sm.classList.toggle('error', !r.ok); }
+    SYN.account.touch();
+  };
+  // si une session est invalide, on rebascule le label au chargement
+  if (SYN.spotify.hasToken()) {
+    SYN.spotify.me().then(refreshSpotifyBtn).catch((e) => {
+      if (e.reauth || /invalid_client|invalid_grant|401/.test(e.message || '')) {
+        SYN.spotify.recover(e.message || 'session invalide').catch(() => {});
+      }
+      refreshSpotifyBtn();
+    });
+  } else refreshSpotifyBtn();
+  window.SYN_refreshSpotifyBtn = refreshSpotifyBtn;
+})();
 window.SYN_boot();

@@ -99,6 +99,29 @@ export const spotify = {
     return { ok: true, msg: 'Client ID enregistré ✔ IMPORTANT : ajoute la Redirect URI affichée ci-dessus dans Edit Settings → Redirect URIs de CETTE app Spotify, sinon Spotify refusera la connexion (invalid_client).' };
   },
 
+  // efface la session Spotify (token + PKCE) et revient au Client ID partagé
+  disconnect() {
+    localStorage.removeItem('rp.spotify.token');
+    sessionStorage.removeItem('rp.spotify.token');
+    sessionStorage.removeItem('rp.pkce');
+    if (this.clientId !== this.defaultClientId) {
+      localStorage.removeItem('rp.spotify.clientId');
+      this.clientId = this.defaultClientId;
+    }
+    window.dispatchEvent(new CustomEvent('rp-change')); // synchro compte
+  },
+
+  // session morte (invalid_client / invalid_grant, souvent un token synchronisé depuis un
+  // autre appareil avec un Client ID perso supprimé) : on nettoie et on relance l'OAuth
+  // avec le Client ID partagé intégré.
+  async recover(reason) {
+    this.disconnect();
+    const e = new Error('Session Spotify invalide (' + reason + ') — reconnexion automatique avec le Client ID partagé…');
+    e.reauth = true;
+    setTimeout(() => this.startAuth().catch(() => {}), 300);
+    return e;
+  },
+
   async startAuth() {
     if (!this.clientId) throw new Error('Client ID Spotify manquant — configure-le d\'abord.');
     if (!this.validClientId(this.clientId)) throw new Error(this._invalidClientIdMsg());
@@ -151,8 +174,10 @@ export const spotify = {
     });
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
-      if (body.error === 'invalid_client') {
+      if (body.error === 'invalid_client' || body.error === 'invalid_grant') {
         if (this.clientId !== this.defaultClientId) {
+          // Client ID perso (souvent synchronisé depuis un autre appareil) refusé ici :
+          // on retombe sur le Client ID partagé et on relance
           localStorage.removeItem('rp.spotify.clientId');
           this.clientId = this.defaultClientId;
           window.dispatchEvent(new CustomEvent('rp-change'));
@@ -160,6 +185,10 @@ export const spotify = {
           history.replaceState(null, '', location.pathname);
           setTimeout(() => this.startAuth().catch(() => {}), 400);
           return 'retry-default-client';
+        }
+        if (body.error === 'invalid_grant') {
+          // code déjà consommé / expiré : on nettoie et on relance proprement
+          throw await this.recover('invalid_grant');
         }
         throw new Error(this._redirectHelpMsg());
       }
@@ -181,7 +210,14 @@ export const spotify = {
         client_id: this.clientId, grant_type: 'refresh_token', refresh_token: t.refresh,
       }),
     });
-    if (!res.ok) throw new Error('Refresh Spotify impossible, reconnecte-toi.');
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      const err = body.error || '';
+      if (err === 'invalid_client' || err === 'invalid_grant') {
+        throw await this.recover(err); // nettoie + relance l'OAuth avec le Client ID partagé
+      }
+      throw new Error('Refresh Spotify impossible (' + res.status + (err ? ' : ' + err : '') + '), reconnecte-toi.');
+    }
     this._saveToken(await res.json());
   },
 
@@ -195,7 +231,12 @@ export const spotify = {
       headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + t.access },
     });
     let res = await doFetch();
-    if (res.status === 401) { await this._refresh(); t = this._token(); res = await doFetch(); }
+    if (res.status === 401) {
+      try { await this._refresh(); } catch (e) { if (e.reauth) throw e; throw e; }
+      t = this._token();
+      if (!t) { const e = new Error('Session Spotify expirée, reconnecte-toi.'); e.reauth = true; throw e; }
+      res = await doFetch();
+    }
     if (res.status === 204) return null;
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
