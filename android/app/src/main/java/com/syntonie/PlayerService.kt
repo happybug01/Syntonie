@@ -10,6 +10,12 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.syntonie.store.Store
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancel
 import com.syntonie.model.Track
 
 // Service de lecture : ExoPlayer + MediaSession -> lecture en ARRIÈRE-PLAN (écran éteint),
@@ -55,7 +61,20 @@ class PlayerService : MediaSessionService() {
       }
     })
     Controller.attach(this, p)
+    // minuterie de sommeil : vérifiée toutes les 10 s, arrête la lecture à l'échéance
+    serviceScope.launch {
+      while (true) {
+        kotlinx.coroutines.delay(10000)
+        val until = Store.sleepUntil
+        if (until > 0 && System.currentTimeMillis() >= until) {
+          Store.sleepUntil = 0
+          p.playWhenReady = false
+          Controller.onSleepEnd()
+        }
+      }
+    }
   }
+  private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
   private fun setWake(on: Boolean) {
     try {
@@ -74,6 +93,7 @@ class PlayerService : MediaSessionService() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
   override fun onDestroy() {
+    serviceScope.cancel()
     setWake(false)
     session?.release(); session = null
     player?.release(); player = null
@@ -104,6 +124,7 @@ object Controller {
   var onTrackChanged: () -> Unit = {}
   var onPlayState: (Boolean) -> Unit = {}
   var onEnded: () -> Unit = {}
+  var onSleepEnd: () -> Unit = {} // minuterie atteinte -> pause
   var radio: com.syntonie.radio.RadioController? = null
 
   private var pending: (() -> Unit)? = null

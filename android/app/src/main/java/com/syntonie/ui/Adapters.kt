@@ -27,8 +27,11 @@ class RadioAdapter(private val items: List<RadioRec>, private val onClick: (Radi
   }
 }
 
-class QueueAdapter(private val items: List<Track>, private val onClick: (Int) -> Unit) :
+class QueueAdapter(private val items: MutableList<Track>, private val onClick: (Int) -> Unit) :
   RecyclerView.Adapter<QueueAdapter.VH>() {
+  fun submit(newItems: List<Track>) {
+    items.clear(); items.addAll(newItems); notifyDataSetChanged()
+  }
   class VH(v: View) : RecyclerView.ViewHolder(v) {
     val art: ImageView = v.findViewById(R.id.qArt)
     val title: TextView = v.findViewById(R.id.qTitle)

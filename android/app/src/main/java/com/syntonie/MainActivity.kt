@@ -85,6 +85,7 @@ class MainActivity : AppCompatActivity() {
   private fun refreshRadios() {
     Widgets.refreshAll(this)
     val radios = Store.getRadios(this)
+    b.radiosEmpty.visibility = if (radios.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
     b.radiosList.layoutManager = LinearLayoutManager(this)
     b.radiosList.adapter = RadioAdapter(radios) { rec ->
       val tracks = Store.seedsFromJson(rec.seedsJson)

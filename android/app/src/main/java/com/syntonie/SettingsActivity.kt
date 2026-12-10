@@ -29,7 +29,13 @@ class SettingsActivity : AppCompatActivity() {
     refreshVersionLabel()
     b.btnCheckUpdate.setOnClickListener { checkUpdate(auto = false) }
     b.btnDownloadUpdate.setOnClickListener { startDownload() }
-    checkUpdate(auto = true)
+    // check auto au plus une fois par semaine (économie réseau), manuel toujours possible
+    if (System.currentTimeMillis() - Store.lastAutoUpdateCheck > 7L * 24 * 3600 * 1000) {
+      Store.lastAutoUpdateCheck = System.currentTimeMillis()
+      checkUpdate(auto = true)
+    } else {
+      b.updateStatus.text = "Dernière vérification des mises à jour : ${java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.FRANCE).format(java.util.Date(Store.lastAutoUpdateCheck))} — bouton ci-dessus pour revérifier."
+    }
 
     when (Store.engine) {
       "gtts" -> b.engGtts.isChecked = true
@@ -43,6 +49,22 @@ class SettingsActivity : AppCompatActivity() {
       listOf("Chaque morceau", "1 sur 2", "1 sur 3"))
     b.freqSpinner.setSelection((Store.freq - 1).coerceIn(0, 2))
 
+    // minuterie de sommeil
+    b.sleepSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
+      listOf("😴 Minuterie off", "😴 15 min", "😴 30 min", "😴 45 min", "😴 1 h"))
+    val cur = Store.sleepUntil
+    b.sleepSpinner.setSelection(
+      if (cur <= 0) 0 else listOf(15, 30, 45, 60).indexOf(((cur - System.currentTimeMillis()) / 60000).toInt().coerceIn(15, 60)).let { if (it < 0) 0 else it + 1 })
+    refreshSleepLabel()
+    b.sleepSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+      override fun onItemSelected(p: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) {
+        val mins = listOf(0, 15, 30, 45, 60)[pos]
+        Store.sleepUntil = if (mins == 0) 0 else System.currentTimeMillis() + mins * 60000L
+        refreshSleepLabel()
+      }
+      override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+    }
+
     b.btnSave.setOnClickListener {
       Store.engine = when (b.engineGroup.checkedRadioButtonId) {
         R.id.engGtts -> "gtts"
@@ -54,6 +76,7 @@ class SettingsActivity : AppCompatActivity() {
       Store.djEnabled = b.djEnabled.isChecked
       Store.freq = b.freqSpinner.selectedItemPosition + 1
       voice.init()
+      refreshSleepLabel()
       b.setStatus.text = "Enregistré ✔"
       Toast.makeText(this, "Réglages enregistrés ✔", Toast.LENGTH_SHORT).show()
     }
@@ -93,6 +116,12 @@ class SettingsActivity : AppCompatActivity() {
         b.btnDownloadUpdate.text = "⬇ Télécharger et installer v${info.versionName} ($sizeTxt)"
       }
     }
+  }
+
+  private fun refreshSleepLabel() {
+    val until = Store.sleepUntil
+    b.sleepStatus.text = if (until <= 0) "La lecture ne s'arrêtera pas toute seule."
+      else "😴 Arrêt automatique à ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date(until))} (dans ${((until - System.currentTimeMillis()) / 60000)} min)"
   }
 
   private fun fmtMo(bytes: Long): String =

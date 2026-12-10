@@ -6,14 +6,14 @@
 <LinearLayout android:orientation="vertical" android:padding="20dp" android:layout_width="match_parent" android:layout_height="wrap_content">
 
   <LinearLayout android:orientation="horizontal" android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content">
-    <Button android:id="@+id/btnBack" android:text="←" android:background="@drawable/btn_circle_outline" android:textColor="@color/text" android:textSize="16sp" android:minWidth="0dp" android:layout_width="44dp" android:layout_height="44dp"/>
+    <Button android:id="@+id/btnBack" android:text="←" android:contentDescription="Retour à l'accueil" android:background="@drawable/btn_circle_outline" android:textColor="@color/text" android:textSize="16sp" android:minWidth="0dp" android:layout_width="44dp" android:layout_height="44dp"/>
     <LinearLayout android:orientation="vertical" android:layout_marginStart="10dp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content">
       <TextView android:id="@+id/stationTitle" android:fontFamily="sans-serif-medium" android:textStyle="bold" android:textSize="19sp" android:singleLine="true" android:ellipsize="end" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
       <TextView android:id="@+id/stationSub" android:textColor="@color/muted" android:textSize="12sp" android:singleLine="true" android:ellipsize="end" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
     </LinearLayout>
-    <Button android:id="@+id/btnDj" android:text="🎙️" android:background="@drawable/btn_circle_outline" android:textColor="@color/text" android:textSize="15sp" android:minWidth="0dp" android:layout_width="44dp" android:layout_height="44dp"/>
-    <Button android:id="@+id/btnShare" android:text="🔗" android:background="@drawable/btn_circle_outline" android:textColor="@color/text" android:textSize="15sp" android:minWidth="0dp" android:layout_marginStart="8dp" android:layout_width="44dp" android:layout_height="44dp"/>
-    <Button android:id="@+id/btnDownload" android:text="⬇️" android:background="@drawable/btn_circle_outline" android:textColor="@color/text" android:textSize="15sp" android:minWidth="0dp" android:layout_marginStart="8dp" android:layout_width="44dp" android:layout_height="44dp"/>
+    <Button android:id="@+id/btnDj" android:text="🎙️" android:contentDescription="Antenne : voix de l'animateur et réglages" android:background="@drawable/btn_circle_outline" android:textColor="@color/text" android:textSize="15sp" android:minWidth="0dp" android:layout_width="44dp" android:layout_height="44dp"/>
+    <Button android:id="@+id/btnShare" android:text="🔗" android:contentDescription="Partager cette radio" android:background="@drawable/btn_circle_outline" android:textColor="@color/text" android:textSize="15sp" android:minWidth="0dp" android:layout_marginStart="8dp" android:layout_width="44dp" android:layout_height="44dp"/>
+    <Button android:id="@+id/btnDownload" android:text="⬇️" android:contentDescription="Télécharger les extraits pour le hors-ligne" android:background="@drawable/btn_circle_outline" android:textColor="@color/text" android:textSize="15sp" android:minWidth="0dp" android:layout_marginStart="8dp" android:layout_width="44dp" android:layout_height="44dp"/>
   </LinearLayout>
 
   <!-- carte "en direct" -->
@@ -24,14 +24,14 @@
     <TextView android:id="@+id/npWhy" android:textColor="#FFCBC2FF" android:textSize="12sp" android:layout_marginTop="8dp" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content"/>
     <TextView android:id="@+id/djLive" android:text="🎙️ l'animateur parle…" android:textColor="@color/accent2" android:textSize="12sp" android:layout_marginTop="6dp" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
     <LinearLayout android:orientation="horizontal" android:gravity="center" android:layout_marginTop="18dp" android:layout_width="wrap_content" android:layout_height="wrap_content">
-      <Button android:id="@+id/btnDislike" android:text="👎" android:background="@drawable/btn_circle_outline" android:textColor="@color/text" android:textSize="17sp" android:minWidth="0dp" android:layout_width="56dp" android:layout_height="56dp"/>
-      <Button android:id="@+id/btnPlay" android:text="⏸" android:background="@drawable/btn_circle_primary" android:textColor="#FFFFFFFF" android:textSize="22sp" android:minWidth="0dp" android:layout_width="76dp" android:layout_height="76dp" android:layout_marginHorizontal="18dp"/>
-      <Button android:id="@+id/btnSkip" android:text="⏭" android:background="@drawable/btn_circle_outline" android:textColor="@color/text" android:textSize="17sp" android:minWidth="0dp" android:layout_width="56dp" android:layout_height="56dp"/>
-      <Button android:id="@+id/btnLike" android:text="👍" android:background="@drawable/btn_circle_outline" android:textColor="@color/text" android:textSize="17sp" android:minWidth="0dp" android:layout_marginStart="18dp" android:layout_width="56dp" android:layout_height="56dp"/>
+      <Button android:id="@+id/btnDislike" android:text="👎" android:contentDescription="Pas fan, morceau suivant" android:background="@drawable/btn_circle_outline" android:textColor="@color/text" android:textSize="17sp" android:minWidth="0dp" android:layout_width="56dp" android:layout_height="56dp"/>
+      <Button android:id="@+id/btnPlay" android:text="⏸" android:contentDescription="Lecture ou pause" android:background="@drawable/btn_circle_primary" android:textColor="#FFFFFFFF" android:textSize="22sp" android:minWidth="0dp" android:layout_width="76dp" android:layout_height="76dp" android:layout_marginHorizontal="18dp"/>
+      <Button android:id="@+id/btnSkip" android:text="⏭" android:contentDescription="Morceau suivant" android:background="@drawable/btn_circle_outline" android:textColor="@color/text" android:textSize="17sp" android:minWidth="0dp" android:layout_width="56dp" android:layout_height="56dp"/>
+      <Button android:id="@+id/btnLike" android:text="👍" android:contentDescription="J'aime ce morceau" android:background="@drawable/btn_circle_outline" android:textColor="@color/text" android:textSize="17sp" android:minWidth="0dp" android:layout_marginStart="18dp" android:layout_width="56dp" android:layout_height="56dp"/>
     </LinearLayout>
     <LinearLayout android:orientation="horizontal" android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp">
       <TextView android:id="@+id/timeCur" android:text="0:00" android:textColor="@color/muted" android:textSize="11sp" android:layout_width="40dp" android:layout_height="wrap_content"/>
-      <SeekBar android:id="@+id/seek" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:max="1000" android:progressTint="@color/accent" android:thumbTint="@color/accent"/>
+      <SeekBar android:id="@+id/seek" android:contentDescription="Progression du morceau, déplaçable" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:max="1000" android:progressTint="@color/accent" android:thumbTint="@color/accent"/>
       <TextView android:id="@+id/timeDur" android:text="0:00" android:textColor="@color/muted" android:textSize="11sp" android:layout_width="40dp" android:layout_height="wrap_content" android:gravity="end"/>
     </LinearLayout>
     <TextView android:id="@+id/srcBadge" android:textColor="@color/muted" android:textSize="11sp" android:layout_marginTop="2dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>

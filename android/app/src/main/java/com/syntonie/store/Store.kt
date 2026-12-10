@@ -26,6 +26,14 @@ object Store {
   var freq: Int
     get() = prefsHolder()?.getInt("freq", 1) ?: 1
     set(v) { prefsHolder()?.edit()?.putInt("freq", v)?.apply() }
+  // minuterie de sommeil : timestamp de fin (0 = off)
+  var sleepUntil: Long
+    get() = prefsHolder()?.getLong("sleepUntil", 0) ?: 0
+    set(v) { prefsHolder()?.edit()?.putLong("sleepUntil", v)?.apply() }
+  // dernier check auto des mises à jour (pour ne le faire qu'une fois par semaine)
+  var lastAutoUpdateCheck: Long
+    get() = prefsHolder()?.getLong("lastUpdCheck", 0) ?: 0
+    set(v) { prefsHolder()?.edit()?.putLong("lastUpdCheck", v)?.apply() }
 
   // ---- compte Spotify ----
   var spotifyToken: String

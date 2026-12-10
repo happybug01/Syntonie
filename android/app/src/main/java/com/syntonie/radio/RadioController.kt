@@ -38,6 +38,7 @@ class RadioController(val ctx: Context) {
   var onCurrent: (Track, List<String>) -> Unit = { _, _ -> }
   var onQueue: (List<Track>) -> Unit = {}
   var onProfile: (Profile) -> Unit = {}
+  var onError: (String) -> Unit = {} // ex. réseau perdu -> l'UI affiche une bannière avec "Réessayer"
 
   fun start(ctx2: Context, tracks: List<Track>, label: String, name: String? = null, animator: String? = null) {
     seeds = tracks
@@ -128,6 +129,26 @@ class RadioController(val ctx: Context) {
   }
 
   fun skip() { next() }
+
+  // réordonne la file (drag & drop dans l'UI)
+  fun move(from: Int, to: Int) {
+    if (from == to || from < 0 || to < 0 || from >= queue.size || to >= queue.size) return
+    val t = queue.removeAt(from)
+    queue.add(to, t)
+    onQueue(queue.toList())
+  }
+
+  // retire un morceau de la file (swipe dans l'UI)
+  fun removeAt(i: Int): Track? {
+    if (i < 0 || i >= queue.size) return null
+    val t = queue.removeAt(i)
+    onQueue(queue.toList())
+    scope.launch { fill() }
+    return t
+  }
+
+  // réessaie après une erreur réseau
+  fun retry() { consecutiveFails = 0; next() }
   fun like(): Boolean = current?.let { Store.toggleLike(ctx, it.id) } ?: false
   fun dislike() { next() }
 
@@ -188,7 +209,11 @@ class RadioController(val ctx: Context) {
     if (url.isBlank()) {
       // aucun flux trouvable : on saute mais avec une garde anti-boucle infinie
       consecutiveFails++
-      if (consecutiveFails >= 5) { consecutiveFails = 0; return } // stoppe la boucle, la radio attend
+      if (consecutiveFails >= 5) {
+        consecutiveFails = 0
+        onError("Connexion perdue ou aucun flux trouvé — nouvel essai…")
+        return // la radio attend un appui sur « Réessayer »
+      }
       next(); return
     }
     consecutiveFails = 0

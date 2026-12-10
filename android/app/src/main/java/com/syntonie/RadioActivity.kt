@@ -17,9 +17,12 @@ import com.syntonie.store.Store
 import com.syntonie.ui.ChipAdapter
 import com.syntonie.ui.ImageLoader
 import com.syntonie.ui.QueueAdapter
+import androidx.recyclerview.widget.ItemTouchHelper
+import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -51,6 +54,15 @@ class RadioActivity : AppCompatActivity() {
     rc.onCurrent = { t, reasons -> runOnUiThread { renderCurrent(t, reasons) } }
     rc.onQueue = { q -> runOnUiThread { renderQueue(q) } }
     rc.onProfile = { p -> runOnUiThread { renderProfile(p) } }
+    rc.onError = { msg -> runOnUiThread {
+      Snackbar.make(b.root, "⚠️ $msg", Snackbar.LENGTH_LONG)
+        .setAction("Réessayer") { rc.retry() }
+        .show()
+    } }
+    Controller.onSleepEnd = { runOnUiThread {
+      android.widget.Toast.makeText(this, "😴 Minuterie atteinte — bonne nuit !", android.widget.Toast.LENGTH_LONG).show()
+      refreshPlayBtn()
+    } }
 
     b.stationTitle.text = name ?: label
     b.stationSub.text = "animée par ${animator ?: "Léa"} 🎙️ · depuis « $label » · ${tracks.size} morceaux analysés"
@@ -79,6 +91,26 @@ class RadioActivity : AppCompatActivity() {
     b.stationChips.layoutManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
     b.stationChips.adapter = ChipAdapter(stations, { stationIdx }) { i -> stationIdx = i; b.stationChips.adapter?.notifyDataSetChanged() }
     b.queueList.layoutManager = LinearLayoutManager(this)
+    queueAdapter = QueueAdapter(mutableListOf()) { i -> rc.playAt(i) }
+    b.queueList.adapter = queueAdapter
+    // drag vertical = réordonner · swipe latéral = retirer de la file
+    ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT) {
+      override fun onMove(rv: RecyclerView, vh: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean {
+        val from = vh.bindingAdapterPosition; val to = target.bindingAdapterPosition
+        if (from < 0 || to < 0) return false
+        rc.move(from, to)
+        return true
+      }
+      override fun onSwiped(vh: RecyclerView.ViewHolder, dir: Int) {
+        val pos = vh.bindingAdapterPosition
+        if (pos < 0) return
+        val removed = rc.removeAt(pos)
+        if (removed != null) Snackbar.make(b.root, "✕ retiré : ${removed.title}", Snackbar.LENGTH_SHORT)
+          .setAction("Annuler") { rc.queue.add(pos.coerceAtMost(rc.queue.size), removed); rc.onQueue(rc.queue.toList()) }
+          .show()
+      }
+      override fun isLongPressDragEnabled() = true
+    }).attachToRecyclerView(b.queueList)
 
     Controller.onPlayState = { playing -> runOnUiThread { refreshPlayBtn() } }
 
@@ -111,8 +143,7 @@ class RadioActivity : AppCompatActivity() {
   }
 
   private fun renderQueue(q: List<Track>) {
-    queueAdapter = QueueAdapter(q.take(8)) { i -> rc.playAt(i) }
-    b.queueList.adapter = queueAdapter
+    queueAdapter?.submit(q.take(8))
   }
 
   private fun renderProfile(p: com.syntonie.model.Profile) {
@@ -173,6 +204,7 @@ class RadioActivity : AppCompatActivity() {
 
   override fun onDestroy() {
     handler.removeCallbacksAndMessages(null)
+    scope.cancel() // plus de fuite de coroutines
     super.onDestroy()
   }
 
