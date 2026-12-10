@@ -65,6 +65,7 @@ class RadioActivity : AppCompatActivity() {
       val liked = rc.like()
       Toast.makeText(this, if (liked) "👍 Aimé !" else "👍 retiré", Toast.LENGTH_SHORT).show()
       Widgets.refreshAll(this)
+      scope.launch { com.syntonie.net.Account.pushThrottled(this@RadioActivity) } // synchro compte
     }
     b.btnDislike.setOnClickListener { rc.dislike() }
     b.seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {

@@ -14,6 +14,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.syntonie.databinding.ActivityMainBinding
 import com.syntonie.model.RadioRec
 import com.syntonie.model.Track
+import com.syntonie.net.Account
 import com.syntonie.net.Net
 import com.syntonie.store.Store
 import com.syntonie.ui.RadioAdapter
@@ -35,9 +36,25 @@ class MainActivity : AppCompatActivity() {
     refreshRadios()
 
     b.btnAntenne.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
-    b.btnSpotify.setOnClickListener { startSpotifyAuth() }
+    b.btnAccount.setOnClickListener { showAccountDialog() }
+    b.btnSpotify.setOnClickListener {
+      if (Store.spotifyToken.isNotBlank()) showSpotifyPicker() else startSpotifyAuth()
+    }
     b.btnGo.setOnClickListener { goFromInput() }
     b.btnDemo.setOnClickListener { launchDemo() }
+
+    // compte déjà connecté -> synchro auto au démarrage (radios, Spotify, antenne)
+    if (Account.hasSession(this)) {
+      b.status.text = "☁️ Synchronisation du compte…"
+      lifecycleScope.launch {
+        try {
+          if (Account.pull(this@MainActivity)) {
+            refreshRadios()
+            b.status.text = "☁️ Compte synchronisé ✔ ${Account.email(this@MainActivity)}"
+          }
+        } catch (e: Exception) { b.status.text = "Synchro : ${e.message}" }
+      }
+    }
 
     // actions des widgets écran d'accueil
     when (intent?.action) {
@@ -102,25 +119,135 @@ class MainActivity : AppCompatActivity() {
         Store.spotifyToken = tok.getString("access_token")
         tok.optString("refresh_token").takeIf { it.isNotBlank() }?.let { Store.spotifyRefresh = it }
         Store.spotifyExp = System.currentTimeMillis() + tok.optLong("expires_in", 3600) * 1000 - 60000
-        b.status.text = "Spotify connecté ✔ chargement de tes playlists…"
-        val me = withContext(Dispatchers.IO) { Net.spotifyApi(Store.spotifyToken, "/me/playlists?limit=50") }
-        val items = me.optJSONArray("items") ?: throw Exception("Aucune playlist")
-        val names = (0 until items.length()).map { items.getJSONObject(it).optString("name") + "  (" + items.getJSONObject(it).optJSONObject("tracks")?.optInt("total", 0) + ")" }
-        // dialog simple : choix de la playlist
-        android.app.AlertDialog.Builder(this@MainActivity)
-          .setTitle("Tes playlists Spotify — choisis-en une")
-          .setItems(names.toTypedArray()) { _, which ->
-            val id = items.getJSONObject(which).getString("id")
-            val name = items.getJSONObject(which).optString("name")
-            loadSpotifyPlaylist(id, name)
-          }.show()
+        showSpotifyPicker()
       } catch (e: Exception) {
         b.status.text = "Spotify : ${e.message}"
       }
     }
   }
 
-  private fun loadSpotifyPlaylist(id: String, name: String) {
+  // ---------- compte Syntonie (même compte que le site) ----------
+  private fun showAccountDialog() {
+    val ctx = this
+    if (Account.hasSession(ctx)) {
+      android.app.AlertDialog.Builder(ctx)
+        .setTitle("👤 Compte Syntonie")
+        .setMessage("Connecté : ${Account.email(ctx)}\n\nTes radios, ta connexion Spotify et tes réglages d'antenne sont synchronisés avec le site web — change d'appareil, tout revient.")
+        .setPositiveButton("Resynchroniser") { _, _ ->
+          lifecycleScope.launch {
+            try {
+              Account.pull(ctx); refreshRadios()
+              b.status.text = "☁️ Synchronisé ✔"
+            } catch (e: Exception) { b.status.text = "Synchro : ${e.message}" }
+          }
+        }
+        .setNegativeButton("Se déconnecter") { _, _ ->
+          Account.signOut(ctx)
+          b.status.text = "Compte déconnecté — mode local"
+        }
+        .show()
+      return
+    }
+    val form = android.widget.LinearLayout(ctx).apply {
+      orientation = android.widget.LinearLayout.VERTICAL
+      setPadding(48, 24, 48, 0)
+    }
+    val email = android.widget.EditText(ctx).apply { hint = "E-mail"; inputType = android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS }
+    val pass = android.widget.EditText(ctx).apply { hint = "Mot de passe (6+ caractères)"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
+    form.addView(email); form.addView(pass)
+    android.app.AlertDialog.Builder(ctx)
+      .setTitle("👤 Compte Syntonie")
+      .setMessage("Même compte que sur le site : radios, Spotify et antenne suivent sur tous tes appareils.")
+      .setView(form)
+      .setPositiveButton("Se connecter") { _, _ ->
+        val e = email.text.toString().trim(); val pw = pass.text.toString()
+        if (e.isBlank() || pw.length < 6) { b.status.text = "E-mail + mot de passe (6+ caractères) requis"; return@setPositiveButton }
+        b.status.text = "Connexion…"
+        lifecycleScope.launch {
+          try {
+            Account.signIn(ctx, e, pw)
+            Account.pull(ctx)
+            refreshRadios()
+            b.status.text = "☁️ Connecté ✔ ${Account.email(ctx)} — synchronisé avec le site"
+          } catch (ex: Exception) {
+            b.status.text = "Connexion : ${ex.message}"
+          }
+        }
+      }
+      .setNegativeButton("Créer un compte") { _, _ ->
+        val e = email.text.toString().trim(); val pw = pass.text.toString()
+        if (e.isBlank() || pw.length < 6) { b.status.text = "E-mail + mot de passe (6+ caractères) requis"; return@setNegativeButton }
+        b.status.text = "Création du compte…"
+        lifecycleScope.launch {
+          try {
+            Account.signUp(ctx, e, pw)
+            Account.push(ctx) // premier appareil : on pousse l'état local
+            b.status.text = "☁️ Compte créé ✔ ${Account.email(ctx)}"
+          } catch (ex: Exception) {
+            b.status.text = "Création : ${ex.message}"
+          }
+        }
+      }
+      .show()
+  }
+
+  // ---------- picker Spotify : multi-playlists + titres likés ----------
+  private fun showSpotifyPicker() {
+    b.status.text = "Chargement de tes playlists Spotify…"
+    lifecycleScope.launch {
+      try {
+        val me = withContext(Dispatchers.IO) { Net.spotifyApi(Store.spotifyToken, "/me/playlists?limit=50") }
+        val items = me.optJSONArray("items") ?: throw Exception("Aucune playlist")
+        val ids = (0 until items.length()).map { items.getJSONObject(it).getString("id") }
+        val names = (0 until items.length()).map {
+          items.getJSONObject(it).optString("name") + "  (" + items.getJSONObject(it).optJSONObject("tracks")?.optInt("total", 0) + ")"
+        }
+        val all = listOf("♥ Mes titres likés Spotify") + names
+        val checked = BooleanArray(all.size) { false }
+        android.app.AlertDialog.Builder(this@MainActivity)
+          .setTitle("Coche une ou plusieurs playlists → chacune devient une radio")
+          .setMultiChoiceItems(all.toTypedArray(), checked) { _, which, isChecked -> checked[which] = isChecked }
+          .setPositiveButton("🎛️ Créer les radios ▶") { _, _ ->
+            val sel = all.indices.filter { checked[it] }
+            if (sel.isEmpty()) { b.status.text = "Aucune playlist cochée"; return@setPositiveButton }
+            sel.forEachIndexed { i, which ->
+              if (which == 0) loadLikedTracks(launch = i == 0)
+              else createRadioFromPlaylist(ids[which - 1], all[which].substringBefore("  ("), launch = i == 0)
+            }
+          }
+          .setNegativeButton("Annuler", null)
+          .show()
+        b.status.text = ""
+      } catch (e: Exception) {
+        b.status.text = "Spotify : ${e.message}"
+      }
+    }
+  }
+
+  private fun loadLikedTracks(launch: Boolean) {
+    b.status.text = "Récupération de tes titres likés…"
+    lifecycleScope.launch {
+      try {
+        val tracks = mutableListOf<Track>()
+        var url: String? = "/me/tracks?limit=50"
+        while (url != null && tracks.size < 500) {
+          val r = withContext(Dispatchers.IO) { Net.spotifyApi(Store.spotifyToken, url!!) }
+          val items = r.optJSONArray("items") ?: break
+          for (i in 0 until items.length()) {
+            val t = items.getJSONObject(i).optJSONObject("track") ?: continue
+            if (t.has("id")) tracks.add(Net.spotifyNormalize(t))
+          }
+          url = if (r.isNull("next")) null else r.getString("next")
+        }
+        if (tracks.isEmpty()) throw Exception("Aucun titre liké trouvé")
+        saveOrLaunch("spotify", "♥ Mes titres likés", "Radio Cœur ❤️", tracks, launch)
+      } catch (e: Exception) {
+        b.status.text = "Titres likés : ${e.message}"
+      }
+    }
+  }
+
+  private fun createRadioFromPlaylist(id: String, name: String, launch: Boolean) {
     b.status.text = "Analyse de « $name »…"
     lifecycleScope.launch {
       try {
@@ -137,11 +264,22 @@ class MainActivity : AppCompatActivity() {
           url = if (r.isNull("next")) null else r.getString("next")
         }
         if (tracks.isEmpty()) throw Exception("Playlist vide")
-        startRadio("spotify", name, tracks, null, null)
+        saveOrLaunch("spotify", name, null, tracks, launch)
       } catch (e: Exception) {
         b.status.text = "Erreur playlist : ${e.message}"
       }
     }
+  }
+
+  private fun saveOrLaunch(platform: String, label: String, name: String?, tracks: List<Track>, launch: Boolean) {
+    Store.saveRadio(this, RadioRec(
+      id = "r" + System.currentTimeMillis() + label.hashCode(), platform = platform, label = label,
+      name = name ?: "Radio " + label.take(20), animator = "Léa",
+      seedsJson = Store.seedsToJson(tracks), createdAt = System.currentTimeMillis()))
+    lifecycleScope.launch { Account.pushThrottled(this@MainActivity) }
+    refreshRadios()
+    if (launch) RadioActivity.launch(this, platform, label, tracks, name, null)
+    else b.status.text = "✅ Radio « ${name ?: label} » ajoutée à « Mes radios »"
   }
 
   // ---------- entrée texte : liens ou liste ----------
@@ -187,6 +325,7 @@ class MainActivity : AppCompatActivity() {
       id = "r" + System.currentTimeMillis(), platform = platform, label = label,
       name = name ?: "Radio " + label.take(20), animator = animator ?: "Léa",
       seedsJson = Store.seedsToJson(tracks), createdAt = System.currentTimeMillis()))
+    lifecycleScope.launch { Account.pushThrottled(this@MainActivity) } // synchro compte
     refreshRadios()
     RadioActivity.launch(this, platform, label, tracks, name, animator)
   }

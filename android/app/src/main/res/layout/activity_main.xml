@@ -3,6 +3,7 @@
 <LinearLayout android:orientation="vertical" android:padding="20dp" android:layout_width="match_parent" android:layout_height="wrap_content">
   <LinearLayout android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
     <TextView android:text="📻 Syntonie" android:fontFamily="sans-serif-medium" android:textSize="22sp" android:textStyle="bold" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"/>
+    <Button android:id="@+id/btnAccount" android:text="👤 Compte" style="@style/Widget.Material3.Button.TextButton" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
     <Button android:id="@+id/btnAntenne" android:text="🎙️ Antenne" style="@style/Widget.Material3.Button.TextButton" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
   </LinearLayout>
   <TextView android:text="Ta playlist devient une radio." android:textColor="@color/muted" android:layout_marginTop="2dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
