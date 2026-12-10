@@ -1,5 +1,6 @@
 package com.syntonie
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -158,6 +159,16 @@ class SettingsActivity : AppCompatActivity() {
         b.updateProgressText.visibility = View.GONE
         b.btnDownloadUpdate.isEnabled = true
         b.btnCheckUpdate.isEnabled = true
+        // permission « installer des applis inconnues » non accordée -> on ouvre la page système directement
+        if (e.message?.contains("inconnues", ignoreCase = true) == true || e is SecurityException) {
+          try {
+            val si = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+              android.net.Uri.parse("package:$packageName"))
+            si.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(si)
+            b.updateStatus.text = "❌ Autorise « Installer des applications inconnues » pour Syntonie dans la fenêtre qui s'ouvre, puis reviens et réessaie."
+          } catch (_: Exception) {}
+        }
       }
     }
   }

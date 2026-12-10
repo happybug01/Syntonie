@@ -150,7 +150,11 @@ object Updater {
       val intent = Intent(ACTION_INSTALL_RESULT).setPackage(ctx.packageName)
       val flags = PendingIntent.FLAG_UPDATE_CURRENT or
         if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-      session.commit(PendingIntent.getBroadcast(ctx, 0, intent, flags).intentSender)
+      try {
+        session.commit(PendingIntent.getBroadcast(ctx, 0, intent, flags).intentSender)
+      } catch (se: SecurityException) {
+        throw Exception("Permission « Installer des applications inconnues » manquante — autorise Syntonie dans les réglages Android, puis réessaie.")
+      }
     } finally {
       try { session.close() } catch (_: Exception) {}
     }
