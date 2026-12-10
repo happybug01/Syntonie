@@ -21,6 +21,18 @@ class PlayerService : MediaSessionService() {
 
   override fun onCreate() {
     super.onCreate()
+    // Foreground immédiat : sinon le service est tué par le système avant d'avoir joué quoi que ce soit
+    try {
+      val ch = android.app.NotificationChannel("lecture", "Lecture en cours", android.app.NotificationManager.IMPORTANCE_LOW)
+      (getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).createNotificationChannel(ch)
+      val notif = androidx.core.app.NotificationCompat.Builder(this, "lecture")
+        .setSmallIcon(com.syntonie.R.mipmap.ic_launcher)
+        .setContentTitle("Syntonie")
+        .setContentText("Ta radio joue 📻")
+        .setOngoing(true)
+        .build()
+      startForeground(1, notif)
+    } catch (e: Exception) { }
     val p = ExoPlayer.Builder(this).build()
     player = p
     session = MediaSession.Builder(this, p).build()
@@ -36,6 +48,10 @@ class PlayerService : MediaSessionService() {
       }
       override fun onPlaybackStateChanged(state: Int) {
         if (state == Player.STATE_ENDED) Controller.onEnded()
+      }
+      override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+        // flux illisible (bot-block, 403, réseau) : on passe au morceau suivant au lieu de rester bloqué
+        Controller.onEnded()
       }
     })
     Controller.attach(this, p)
@@ -55,6 +71,8 @@ class PlayerService : MediaSessionService() {
 
   override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
+  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+
   override fun onDestroy() {
     setWake(false)
     session?.release(); session = null
@@ -66,7 +84,9 @@ class PlayerService : MediaSessionService() {
   companion object {
     fun playTrack(ctx: Context, track: Track, url: String, title: String, artist: String, art: String) {
       val intent = Intent(ctx, PlayerService::class.java)
-      ctx.startService(intent)
+      try {
+        androidx.core.content.ContextCompat.startForegroundService(ctx, intent)
+      } catch (e: Exception) { ctx.startService(intent) }
       Controller.playTrack(track, url, title, artist, art)
     }
   }
@@ -86,12 +106,20 @@ object Controller {
   var onEnded: () -> Unit = {}
   var radio: com.syntonie.radio.RadioController? = null
 
-  fun attach(svc: PlayerService, p: ExoPlayer) { service = svc; player = p; ctx = svc }
-  fun detach() { service = null; player = null }
+  private var pending: (() -> Unit)? = null
+  fun attach(svc: PlayerService, p: ExoPlayer) {
+    service = svc; player = p; ctx = svc
+    pending?.invoke(); pending = null // morceau arrivé avant la création du service
+  }
+  fun detach() { service = null; player = null; pending = null }
 
   fun playTrack(track: Track, url: String, title: String, artist: String, art: String) {
     current = track; currentUrl = url
-    val p = player ?: return
+    val p = player
+    if (p == null) { // service pas encore créé : on met en attente, il jouera dans attach()
+      pending = { playTrack(track, url, title, artist, art) }
+      return
+    }
     val artUri = if (art.startsWith("http")) android.net.Uri.parse(art)
       else android.net.Uri.parse("android.resource://com.syntonie/${com.syntonie.R.mipmap.ic_launcher}")
     val meta = MediaMetadata.Builder()

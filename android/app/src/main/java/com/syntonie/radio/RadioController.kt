@@ -168,14 +168,21 @@ class RadioController(val ctx: Context) {
     var url = withContext(Dispatchers.IO) {
       t.localPath?.let { "file://$it" }
         ?: run {
-          val vid = t.ytId ?: Net.ytFindTrack(t)?.id?.also { t.ytId = it }
-          if (vid != null) Net.ytStreamUrl(vid)?.let { return@withContext it }
+          // YouTube intégral, mais borné dans le temps : au-delà on prend l'extrait 30 s
+          try {
+            kotlinx.coroutines.withTimeout(20000) {
+              val vid = t.ytId ?: Net.ytFindTrack(t)?.id?.also { t.ytId = it }
+              if (vid != null) Net.ytStreamUrl(vid)?.let { return@withTimeout it }
+            }
+          } catch (e: Exception) { /* timeout ou erreur Piped -> extrait 30 s */ }
           t.previewUrl
         }
     }
     // pas de flux (YouTube bot-blocké, preview vide) : on cherche un extrait 30 s via Deezer
     if (url.isBlank()) {
-      val dz = withContext(Dispatchers.IO) { Net.dzPreviewFor(t) }
+      val dz = try {
+        withContext(Dispatchers.IO) { kotlinx.coroutines.withTimeout(15000) { Net.dzPreviewFor(t) } }
+      } catch (e: Exception) { null }
       if (!dz.isNullOrBlank()) { url = dz; t.previewUrl = dz }
     }
     if (url.isBlank()) {
@@ -190,7 +197,7 @@ class RadioController(val ctx: Context) {
       url.contains("googlevideo") || url.contains("youtube") -> "▶ YouTube intégral"
       else -> "⏱ extrait 30 s"
     }
-    Controller.playTrack(t, url, t.title, t.artist, t.albumArt)
+    PlayerService.playTrack(ctx, t, url, t.title, t.artist, t.albumArt) // compagnon : démarre le service + joue
     onQueue(queue.toList())
     Controller.onEnded = { next() }
     // préremplit la file

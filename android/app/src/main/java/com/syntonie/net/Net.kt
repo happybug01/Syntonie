@@ -16,6 +16,10 @@ object Net {
   val http = OkHttpClient.Builder()
     .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
     .build()
+  // client rapide pour la découverte YouTube/Piped : on ne veut pas bloquer la radio
+  val fastHttp = OkHttpClient.Builder()
+    .connectTimeout(6, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS)
+    .build()
 
   suspend fun getJson(url: String, headers: Map<String, String> = emptyMap()): JSONObject = withContext(Dispatchers.IO) {
     val rb = Request.Builder().url(url)
@@ -176,11 +180,17 @@ object Net {
   private val PIPED = listOf("https://api.piped.private.coffee", "https://pipedapi.ducks.party")
   var pipedInstance: String? = null
   data class YtVideo(val id: String, val title: String, val dur: Int)
+  private suspend fun getJsonFast(url: String): JSONObject = withContext(Dispatchers.IO) {
+    val res = fastHttp.newCall(Request.Builder().url(url).build()).execute()
+    val body = res.body?.string() ?: throw Exception("HTTP ${res.code}")
+    if (!res.isSuccessful) throw Exception("HTTP ${res.code}")
+    JSONObject(body)
+  }
   suspend fun ytSearch(q: String): List<YtVideo> {
     val order = listOfNotNull(pipedInstance) + PIPED.filter { it != pipedInstance }
     for (b in order.distinct()) {
       try {
-        val j = getJson("$b/search?q=${enc(q)}&filter=videos")
+        val j = getJsonFast("$b/search?q=${enc(q)}&filter=videos")
         val items = j.optJSONArray("items") ?: continue
         val out = mutableListOf<YtVideo>()
         for (i in 0 until minOf(12, items.length())) {
@@ -199,7 +209,7 @@ object Net {
     val order = listOfNotNull(pipedInstance) + PIPED.filter { it != pipedInstance }
     for (b in order.distinct()) {
       try {
-        val j = getJson("$b/streams/$videoId")
+        val j = getJsonFast("$b/streams/$videoId")
         val streams = j.optJSONArray("audioStreams") ?: continue
         var best: JSONObject? = null; var bestBitrate = -1
         for (i in 0 until streams.length()) {

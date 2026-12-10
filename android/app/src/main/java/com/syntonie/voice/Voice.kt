@@ -47,36 +47,40 @@ class Voice(private val ctx: Context) {
     val engine = Store.engine
     scope.launch {
       onStateChanged?.invoke(true)
+      val once = java.util.concurrent.atomic.AtomicBoolean(false)
+      fun done() { if (once.compareAndSet(false, true)) { onStateChanged?.invoke(false); onDone() } }
+      // watchdog : quoi qu'il arrive on rend la main, la radio ne doit jamais rester bloquée
+      scope.launch {
+        kotlinx.coroutines.delay(4000 + text.length * 150L)
+        done()
+      }
       try {
         when (engine) {
-          "system" -> speakSystem(text, onDone)
-          "gtts" -> speakUrl(Net.gttsUrl(text, "fr"), onDone)
+          "system" -> speakSystem(text, ::done)
+          "gtts" -> speakUrl(Net.gttsUrl(text, "fr"), ::done)
           "eleven" -> {
             val key = Store.elevenKey
-            if (key.isBlank()) { speakSystem(text, onDone); return@launch }
+            if (key.isBlank()) { speakSystem(text, ::done); return@launch }
             try {
               val bytes = Net.elevenLabsTts(key, "XB0fDUnXU5powFXDhCwa", text) // Charlotte FR
               val f = File(ctx.cacheDir, "voice_${text.hashCode()}.mp3")
               f.writeBytes(bytes)
-              speakFile(f, onDone)
+              speakFile(f, ::done)
             } catch (e: Exception) {
-              speakUrl(Net.gttsUrl(text, "fr"), onDone) // repli cloud sans clé
+              speakUrl(Net.gttsUrl(text, "fr"), ::done) // repli cloud sans clé
             }
           }
-          else -> speakSystem(text, onDone)
+          else -> speakSystem(text, ::done)
         }
-      } catch (e: Exception) {
-        onStateChanged?.invoke(false)
-        onDone()
-      }
+      } catch (e: Exception) { done() }
     }
   }
 
   private fun speakSystem(text: String, onDone: () -> Unit) {
-    if (!ttsReady || tts == null) { onStateChanged?.invoke(false); onDone(); return }
+    if (!ttsReady || tts == null) { onDone(); return }
     val id = "u${System.currentTimeMillis()}"
-    val finished = java.util.concurrent.atomic.AtomicBoolean(false) // onDone ne doit partir qu'une fois
-    fun finish() { if (finished.compareAndSet(false, true)) { onStateChanged?.invoke(false); onDone() } }
+    val finished = java.util.concurrent.atomic.AtomicBoolean(false) // idempotent (watchdog global aussi)
+    fun finish() { if (finished.compareAndSet(false, true)) onDone() }
     tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
       override fun onStart(u: String) {}
       override fun onDone(u: String) { if (u == id) finish() }
@@ -86,7 +90,7 @@ class Voice(private val ctx: Context) {
     // sécurité : rend la main quoi qu'il arrive
     scope.launch {
       kotlinx.coroutines.delay(1000 + text.length * 110L)
-      finish()
+      finish() // doublon volontaire : le watchdog global passera de toute façon
     }
   }
 
@@ -96,12 +100,12 @@ class Voice(private val ctx: Context) {
       media = MediaPlayer().apply {
         setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
         setDataSource(url)
-        setOnCompletionListener { onStateChanged?.invoke(false); onDone() }
-        setOnErrorListener { _, _, _ -> onStateChanged?.invoke(false); onDone(); true }
+        setOnCompletionListener { onDone() }
+        setOnErrorListener { _, _, _ -> onDone(); true }
         prepareAsync()
         setOnPreparedListener { start() }
       }
-    } catch (e: Exception) { onStateChanged?.invoke(false); onDone() }
+    } catch (e: Exception) { onDone() }
   }
 
   private fun speakFile(f: File, onDone: () -> Unit) {
@@ -110,12 +114,12 @@ class Voice(private val ctx: Context) {
       media = MediaPlayer().apply {
         setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
         setDataSource(f.absolutePath)
-        setOnCompletionListener { onStateChanged?.invoke(false); onDone() }
-        setOnErrorListener { _, _, _ -> onStateChanged?.invoke(false); onDone(); true }
+        setOnCompletionListener { onDone() }
+        setOnErrorListener { _, _, _ -> onDone(); true }
         prepare()
         start()
       }
-    } catch (e: Exception) { onStateChanged?.invoke(false); onDone() }
+    } catch (e: Exception) { onDone() }
   }
 
   // jingle 100 % local : petit motif radio en sons système (ToneGenerator)
