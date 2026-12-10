@@ -386,15 +386,19 @@ export const dj = {
       try { const b = b64ToBlob(hit); if (b.size > 200) return b; } catch { /* entrée corrompue */ }
       cacheDel(cacheKey); // on régénère proprement ci-dessous
     }
-    // le moteur a besoin de SA clé : on passe par les setters temporaires
-    const blob = await {
+    // le moteur a besoin de SA clé : on passe par les setters temporaires.
+    // Sérialisé (chaîne) : deux say() parallèles (warm + speak) ne peuvent plus
+    // s'entremêler et envoyer la mauvaise clé API.
+    const call = {
       elevenlabs: () => this._withEngine(eng, key, model, () => this._sayElevenLabs(text, voice)),
       openai:     () => this._withEngine(eng, key, model, () => this._sayOpenAI(text, voice)),
       google:     () => this._withEngine(eng, key, model, () => this._sayGoogle(text, voice)),
       azure:      () => this._withEngine(eng, key, model, () => this._sayAzure(text, voice)),
       deepgram:   () => this._withEngine(eng, key, model, () => this._sayDeepgram(text, voice)),
       syntonie:   () => this._saySyntonie(text, voice),
-    }[eng]();
+    }[eng];
+    this._sayChain = (this._sayChain || Promise.resolve()).then(call, call);
+    const blob = await this._sayChain;
     if (!blob || blob.size < 200) throw new Error((ENGINES[eng]?.label || eng) + ' a renvoyé une réponse vide (' + (blob?.size || 0) + ' octets)');
     if (this.cache || account.user) { try { this._cacheStore(cacheKey, await blobToB64(blob)); } catch { /* ignore */ } }
     return blob;
@@ -625,7 +629,10 @@ export const dj = {
     if (!this.jingles) return null;
     const key = 'jingle-local:' + hashStr(radioName);
     const hit = await this._cacheLookup(key);
-    if (hit) return b64ToBlob(hit, 'audio/wav');
+    if (hit) {
+      try { const b = b64ToBlob(hit, 'audio/wav'); if (b.size > 200) return b; } catch { /* corrompue */ }
+      cacheDel(key);
+    }
     let blob = await this.synthJingle(radioName); // bed seul par défaut
     if (this.engine === 'syntonie') {
       try {
@@ -648,7 +655,10 @@ export const dj = {
     if (this.engine !== 'elevenlabs' || !this.apiKey || !this.jingles || this._outEngines.elevenlabs) return null;
     const key = 'jingle:' + hashStr(radioName);
     const hit = await this._cacheLookup(key);
-    if (hit) return b64ToBlob(hit); // rejoué gratuitement (local ou cloud)
+    if (hit) {
+      try { const b = b64ToBlob(hit); if (b.size > 200) return b; } catch { /* corrompue */ }
+      cacheDel(key);
+    } // rejoué gratuitement (local ou cloud)
     try {
       const r = await fetch(API + '/sound-generation', {
         method: 'POST',

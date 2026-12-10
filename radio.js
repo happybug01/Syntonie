@@ -233,8 +233,10 @@ function scoreTrack(t, profile, station, feedback, history, prev, recentArtists)
 export function createRadio({ platform, seedTracks, onEvent, name, animator, initial }) {
   const emit = (type, data) => onEvent && onEvent({ type, ...data });
   const safeParse = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-  const history = new Set(safeParse('rp.history', []));
-  const feedback = safeParse('rp.feedback', { artists: {}, genres: {} });
+  const _hist = safeParse('rp.history', []);
+  const history = new Set(Array.isArray(_hist) ? _hist : []); // valeur corrompue = historique vide, pas de crash
+  const _fb = safeParse('rp.feedback', null);
+  const feedback = (_fb && typeof _fb === 'object' && _fb.artists && _fb.genres) ? _fb : { artists: {}, genres: {} };
   const save = () => {
     localStorage.setItem('rp.history', JSON.stringify([...history].slice(-300)));
     localStorage.setItem('rp.feedback', JSON.stringify(feedback));
@@ -306,7 +308,12 @@ export function createRadio({ platform, seedTracks, onEvent, name, animator, ini
         const sc = scoreTrack(t, profile, this.station, feedback, history, prev, recentArtists);
         pool.push({ t, score: sc.score + 2, reasons: ['dans ta playlist', ...sc.reasons] });
       }
-      if (!pool.length) { emit('queue', { queue: this.queue }); return; }
+      if (!pool.length) {
+        // toute la playlist a déjà été écoutée (history pleine) : on recommence la radio
+        if (history.size) { history.clear(); save(); exclude.clear(); }
+        else { emit('queue', { queue: this.queue }); return; }
+        continue; // re-boucle avec un exclude vidé
+      }
 
       // 2) sélection DIVERSIFIÉE par cluster (round-robin) puis chaîne gloutonne :
       //    la file ordonnée pour des transitions douces, avec changement de bloc

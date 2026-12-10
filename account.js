@@ -42,7 +42,7 @@ export const account = {
       this._db = fsMod.getFirestore(this._app); // données + cache audio des voix (gratuit, plan Spark)
       authMod.onAuthStateChanged(this._auth, async (u) => {
         this.user = u ? { uid: u.uid, email: u.email } : null;
-        if (u) await this.syncDown();
+        if (u) { try { await this.syncDown(); } catch (e) { console.warn('syncDown:', e.message); } }
         this.ready = true;
         window.dispatchEvent(new CustomEvent('rp-account', { detail: { user: this.user, lastSync: this.lastSync } }));
       });
@@ -57,7 +57,7 @@ export const account = {
   async signup(email, password) {
     const { createUserWithEmailAndPassword } = await import(FB + '/firebase-auth.js');
     await createUserWithEmailAndPassword(this._auth, email, password);
-    await this.syncUp(); // premier appareil : on pousse l'état local
+    try { await this.syncUp(); } catch (e) { console.warn('syncUp initial KO (retry auto au prochain changement):', e.message); } // compte créé quand même
   },
   async login(email, password) {
     const { signInWithEmailAndPassword } = await import(FB + '/firebase-auth.js');
@@ -109,13 +109,16 @@ export const account = {
     const { doc, getDoc } = await import(FB + '/firebase-firestore.js');
     const snap = await getDoc(doc(this._db, 'users', this.user.uid));
     if (snap.exists()) {
-      this.apply(snap.data());
-      this.lastSync = snap.data().updatedAt || Date.now();
+      const data = snap.data();
+      const upd = data.updatedAt || 0;
+      if (upd && upd <= (this.lastSync || 0)) return; // doc pas plus récent : rien à faire (re-fire du token)
+      this.apply(data);
+      this.lastSync = upd || Date.now();
       // recharge une fois pour que tous les modules relisent l'état synchronisé
-      // (sans la query string : un ?code= Spotify ne doit pas être rejoué deux fois)
+      // (sans la query string : un ?code= Spotify ne doit pas être rejoué ; on GARDE le hash #r=)
       if (!sessionStorage.getItem('rp.applied')) {
         sessionStorage.setItem('rp.applied', '1');
-        location.href = location.pathname;
+        location.href = location.pathname + location.hash;
       }
     }
     // sinon : nouvel appareil vide -> le syncUp du signup/login pousse l'état local

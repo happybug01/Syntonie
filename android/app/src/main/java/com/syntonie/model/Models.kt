@@ -9,7 +9,7 @@ data class Track(
   val album: String = "",
   val albumArt: String = "",
   val durationMs: Long = 0,
-  val previewUrl: String = "",
+  var previewUrl: String = "",
   val externalUrl: String = "",
   var genres: List<String> = emptyList(),
   val popularity: Int? = null,

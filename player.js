@@ -114,6 +114,7 @@ export class Player {
     this._spotifyApi = spotifyApi;
     if (this.spotifyReady && this.deviceId) return this.deviceId; // déjà initialisé
     if (this._spotifySetup) return this._spotifySetup;
+    // un échec ne doit pas figer la promesse rejetée : on réessaiera au prochain appel
     this._spotifySetup = (async () => {
     if (window.Spotify) return this._makeSpotifyPlayer(getToken);
     await new Promise((resolve, reject) => {
@@ -125,14 +126,14 @@ export class Player {
       document.head.appendChild(s);
     });
     return this._makeSpotifyPlayer(getToken);
-    })();
+    })().catch((e) => { this._spotifySetup = null; throw e; });
     return this._spotifySetup;
   }
 
   async _makeSpotifyPlayer(getToken) {
     const player = new Spotify.Player({
       name: 'Radio Perso 📻',
-      getOAuthToken: (cb) => getToken().then(t => cb(t)).catch(() => {}),
+      getOAuthToken: (cb) => getToken().then(t => cb(t)).catch(() => cb('')), // notifie le SDK même en échec
       volume: 0.7,
     });
     const ready = new Promise((resolve, reject) => {
@@ -188,8 +189,16 @@ export class Player {
   async setupYouTube() {
     if (this._ytSetup) return this._ytSetup;
     this._ytSetup = (async () => {
-      try {
-        if (!window.YT || !window.YT.Player) {
+      // échec -> on réinitialise pour réessayer au prochain morceau
+      try { return await this._ytSetupInner(); }
+      catch (e) { this._ytSetup = null; console.warn('YouTube IFrame non dispo :', e.message); return false; }
+    })();
+    return this._ytSetup;
+  }
+
+  async _ytSetupInner() {
+    {
+      if (!window.YT || !window.YT.Player) {
           await new Promise((res, rej) => {
             const timer = setTimeout(() => rej(new Error('YT API timeout')), 12000);
             window.onYouTubeIframeAPIReady = () => { clearTimeout(timer); res(); };
@@ -215,7 +224,9 @@ export class Player {
             playerVars: { controls: 0, disablekb: 1, rel: 0, modestbranding: 1, playsinline: 1, iv_load_policy: 3, origin: location.origin },
             events: {
               onReady: (e) => { clearTimeout(timer); res(e.target); },
-              onError: (e) => { clearTimeout(timer); rej(new Error('YT player erreur ' + (e && e.data))); },
+              // NB: YT.Player n'est PAS un EventTarget — PAS de addEventListener ici (ça plantait
+              // la promesse de setup et tuait la lecture YouTube définitivement)
+              onError: (e) => { this._ytError = e && e.data; this.emit('ytError', e && e.data); clearTimeout(timer); rej(new Error('YT player erreur ' + (e && e.data))); },
               onStateChange: (e) => {
                 const S = window.YT.PlayerState;
                 if (e.data === S.PLAYING) { this._ytPlaying = true; this._progressed = true; this.emit('play'); this.emit('tick'); }
@@ -224,15 +235,12 @@ export class Player {
               },
             },
           });
-          p.addEventListener('onError', (e) => { this._ytError = e.data; this.emit('ytError', e.data); });
         });
         clearInterval(this._ytPoll);
         this._ytPoll = setInterval(() => { if (this.mode === 'youtube' && this._ytPlaying) this.emit('tick'); }, 1000);
         this.ytReady = true;
         return true;
-      } catch (e) { console.warn('YouTube IFrame non dispo :', e.message); return false; }
-    })();
-    return this._ytSetup;
+    }
   }
 
   async playYouTube(videoId) {
@@ -311,7 +319,8 @@ export class Player {
     this._ensureAnalyser();
     this._wantPlay = true;
     this.audio.src = url;
-    await this.audio.play();
+    try { await this.audio.play(); }
+    catch (e) { this.emit('error', e); throw e; } // autoplay refusé / CDN KO : on propage proprement
   }
 
   async pause() {

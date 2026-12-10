@@ -132,6 +132,7 @@ class RadioController(val ctx: Context) {
   fun dislike() { next() }
 
   fun playAt(i: Int) {
+    if (i < 0) return
     if (i >= queue.size) { next(); return }
     val t = queue.removeAt(i)
     queue.add(0, t)
@@ -160,9 +161,11 @@ class RadioController(val ctx: Context) {
     }
   }
 
+  private var consecutiveFails = 0
+
   private suspend fun playMusic(t: Track) {
-    // source : fichier téléchargé (hors-ligne) > preview 30 s > YouTube intégral gratuit (Piped)
-    val url = withContext(Dispatchers.IO) {
+    // source : fichier téléchargé (hors-ligne) > YouTube intégral gratuit (Piped) > extrait 30 s (Deezer/iTunes)
+    var url = withContext(Dispatchers.IO) {
       t.localPath?.let { "file://$it" }
         ?: run {
           val vid = t.ytId ?: Net.ytFindTrack(t)?.id?.also { t.ytId = it }
@@ -170,7 +173,18 @@ class RadioController(val ctx: Context) {
           t.previewUrl
         }
     }
-    if (url.isBlank()) { next(); return }
+    // pas de flux (YouTube bot-blocké, preview vide) : on cherche un extrait 30 s via Deezer
+    if (url.isBlank()) {
+      val dz = withContext(Dispatchers.IO) { Net.dzPreviewFor(t) }
+      if (!dz.isNullOrBlank()) { url = dz; t.previewUrl = dz }
+    }
+    if (url.isBlank()) {
+      // aucun flux trouvable : on saute mais avec une garde anti-boucle infinie
+      consecutiveFails++
+      if (consecutiveFails >= 5) { consecutiveFails = 0; return } // stoppe la boucle, la radio attend
+      next(); return
+    }
+    consecutiveFails = 0
     val src = when {
       url.startsWith("file://") -> "💾 hors-ligne"
       url.contains("googlevideo") || url.contains("youtube") -> "▶ YouTube intégral"

@@ -88,6 +88,31 @@ object Net {
     }
   }
 
+  // extrait 30 s Deezer pour un morceau donné (fallback quand YouTube bloque le flux)
+  suspend fun dzPreviewFor(t: Track): String? {
+    if (t.previewUrl.isNotBlank()) return t.previewUrl
+    val q = "${t.artist} ${t.title}".take(100)
+    val found = dzSearchTrack("track:\"${t.title}\" artist:\"${t.artist}\"".take(120), 8)
+    val all = found.ifEmpty { dzSearchTrack(q, 8) }
+    if (all.isEmpty()) return null
+    val title = t.title.lowercase()
+    val artist = t.artist.lowercase().split(",")[0].trim()
+    val durS = if (t.durationMs > 0) t.durationMs / 1000 else 0L
+    var best: Track? = null; var bestScore = Int.MIN_VALUE
+    for (c in all) {
+      if (c.previewUrl.isBlank()) continue
+      var sc = 0
+      val ct = c.title.lowercase()
+      if (ct.contains(title)) sc += 3
+      if (c.artist.lowercase().contains(artist)) sc += 2
+      if (durS > 0 && c.durationMs > 0) {
+        val d = kotlin.math.abs(c.durationMs - t.durationMs) / t.durationMs.toDouble()
+        sc += if (d < 0.1) 3 else if (d < 0.25) 1 else -2
+      }
+      if (sc > bestScore) { bestScore = sc; best = c }
+    }
+    return (best ?: all.firstOrNull { it.previewUrl.isNotBlank() })?.previewUrl?.takeIf { it.isNotBlank() }
+  }
   suspend fun dzSearchTrack(q: String, limit: Int = 5): List<Track> {
     val r = getJsonOrNull("https://api.deezer.com/search?q=${enc(q)}&limit=$limit") ?: return emptyList()
     val data = r.optJSONArray("data") ?: return emptyList()

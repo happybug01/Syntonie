@@ -75,16 +75,18 @@ class Voice(private val ctx: Context) {
   private fun speakSystem(text: String, onDone: () -> Unit) {
     if (!ttsReady || tts == null) { onStateChanged?.invoke(false); onDone(); return }
     val id = "u${System.currentTimeMillis()}"
+    val finished = java.util.concurrent.atomic.AtomicBoolean(false) // onDone ne doit partir qu'une fois
+    fun finish() { if (finished.compareAndSet(false, true)) { onStateChanged?.invoke(false); onDone() } }
     tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
       override fun onStart(u: String) {}
-      override fun onDone(u: String) { if (u == id) { onStateChanged?.invoke(false); onDone() } }
-      override fun onError(u: String) { if (u == id) { onStateChanged?.invoke(false); onDone() } }
+      override fun onDone(u: String) { if (u == id) finish() }
+      override fun onError(u: String) { if (u == id) finish() }
     })
     tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
     // sécurité : rend la main quoi qu'il arrive
     scope.launch {
       kotlinx.coroutines.delay(1000 + text.length * 110L)
-      onStateChanged?.invoke(false); onDone()
+      finish()
     }
   }
 
@@ -122,8 +124,10 @@ class Voice(private val ctx: Context) {
     try {
       val tg = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 60)
       val notes = intArrayOf(523, 659, 784, 1046)
-      notes.forEachIndexed { i, f -> tg.startTone(f, 110) }
-      android.os.Handler(ctx.mainLooper).postDelayed({ tg.release() }, 500)
+      val h = android.os.Handler(ctx.mainLooper)
+      // startTone est non bloquant : on programme les notes en séquence sinon seule la dernière se joue
+      notes.forEachIndexed { i, f -> h.postDelayed({ try { tg.startTone(f, 120) } catch (e: Exception) {} }, (i * 130).toLong()) }
+      h.postDelayed({ try { tg.release() } catch (e: Exception) {} }, (notes.size * 130 + 150).toLong())
     } catch (e: Exception) { }
   }
 

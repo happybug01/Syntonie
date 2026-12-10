@@ -261,7 +261,7 @@ export const spotify = {
       while (url) {
         const r = await this.api(url);
         for (const it of r.items || []) {
-          const t = it.track;
+          const t = it && it.track;
           if (!t || !t.id) continue;
           out.push(this._normalize(t));
         }
@@ -353,7 +353,7 @@ export const spotify = {
     for (const aid of allArtistIds) {
       try {
         const r = await this.api(`/artists/${aid}/top-tracks?market=${this.market}`);
-        (r.tracks || []).slice(0, 15).forEach(t => push(this._normalize(t)));
+        (r.tracks || []).forEach(t => { if (t) push(this._normalize(t)); });
       } catch { /* ignore */ }
     }
 
@@ -361,7 +361,7 @@ export const spotify = {
     for (const g of seeds.genres.slice(0, 4)) {
       try {
         const r = await this.api(`/search?q=${encodeURIComponent('genre:"' + g + '"')}&type=track&limit=20&market=${this.market}`);
-        (r.tracks?.items || []).forEach(t => push(this._normalize(t)));
+        (r.tracks?.items || []).forEach(t => { if (t) push(this._normalize(t)); });
       } catch { /* ignore */ }
     }
 
@@ -372,7 +372,7 @@ export const spotify = {
       if (seeds.genres.length) p.set('seed_genres', seeds.genres.slice(0, 2).join(','));
       if (seeds.tracks.length) p.set('seed_tracks', seeds.tracks.slice(0, 2).join(','));
       const r = await this.api('/recommendations?' + p.toString());
-      (r.tracks || []).forEach(t => push(this._normalize(t)));
+      (r.tracks || []).forEach(t => { if (t) push(this._normalize(t)); });
     } catch { /* endpoint restreint pour les nouvelles apps */ }
 
     // dédoublonne + enrichit
@@ -464,8 +464,8 @@ export const deezer = {
     window.dispatchEvent(new CustomEvent('rp-change'));
   },
 
-  apiDz(path) {
-    const DZ = window.DZ;
+  async apiDz(path) {
+    const DZ = await this.ensureSdk(); // charge le SDK si la page a été rechargée (window.DZ sinon undefined)
     return new Promise((res, rej) => DZ.api(path, (r) => (r && r.error ? rej(new Error(r.error.message || 'Deezer')) : res(r))));
   },
 
@@ -488,7 +488,7 @@ export const deezer = {
   async myPlaylists() {
     if (!this.hasSession()) return [];
     const r = await this.apiDz('user/me/playlists?limit=100');
-    return (r.data || []).map(p => ({
+    return (r.data || []).filter(Boolean).map(p => ({
       id: String(p.id), name: p.title, count: p.nb_tracks,
       cover: p.picture_big || p.picture_medium || '', owner: 'moi',
     }));
@@ -498,7 +498,7 @@ export const deezer = {
   async flowTracks() {
     if (!this.hasSession()) return [];
     const r = await this.apiDz('user/me/flow?limit=50');
-    const tracks = (r.data || []).map(t => this._normalize(t));
+    const tracks = (r.data || []).filter(Boolean).map(t => this._normalize(t));
     await this._attachGenres(tracks);
     return tracks;
   },
@@ -572,7 +572,7 @@ export const deezer = {
     while (true) {
       const r = await dzApi(`/playlist/${id}/tracks?limit=100&index=${index}`);
       if (r.error) break;
-      (r.data || []).forEach(t => tracks.push(this._normalize(t)));
+      (r.data || []).forEach(t => { if (t) tracks.push(this._normalize(t)); });
       if (!r.next || (r.data || []).length === 0) break;
       index += 100;
       if (tracks.length >= 2000) break;
@@ -583,7 +583,7 @@ export const deezer = {
 
   async searchPlaylists(q) {
     const r = await dzApi('/search/playlist?q=' + encodeURIComponent(q) + '&limit=25');
-    return (r.data || []).map(p => ({
+    return (r.data || []).filter(Boolean).map(p => ({
       id: String(p.id), name: p.title, count: p.nb_tracks,
       cover: p.picture_big || p.picture_medium || '', owner: p.user?.name || '',
     }));
@@ -608,7 +608,7 @@ export const deezer = {
     for (const aid of allIds) {
       try {
         const r = await dzApi(`/artist/${aid}/top?limit=40`);
-        (r.data || []).forEach(t => push(this._normalize(t)));
+        (r.data || []).forEach(t => { if (t) push(this._normalize(t)); });
       } catch { /* ignore */ }
     }
 
@@ -622,7 +622,7 @@ export const deezer = {
           const radios = await dzApi(`/genre/${g.id}/radios`);
           for (const radio of (radios.data || []).slice(0, 2)) {
             const tr = await dzApi(`/radio/${radio.id}/tracks?limit=60`);
-            (tr.data || []).forEach(t => push(this._normalize(t)));
+            (tr.data || []).forEach(t => { if (t) push(this._normalize(t)); });
           }
         } catch { /* ignore */ }
       }
@@ -630,7 +630,7 @@ export const deezer = {
     for (const g of seeds.genres.slice(0, 3)) {
       try {
         const r = await dzApi('/search?q=' + encodeURIComponent('genre:"' + g + '"') + '&limit=30');
-        (r.data || []).forEach(t => push(this._normalize(t)));
+        (r.data || []).forEach(t => { if (t) push(this._normalize(t)); });
       } catch { /* ignore */ }
     }
 
@@ -680,7 +680,7 @@ export const apple = {
     const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=${limit}&country=FR`);
     if (!r.ok) throw new Error('iTunes ' + r.status);
     const j = await r.json();
-    return (j.results || []).filter(x => x.previewUrl).map(x => this._normalize(x));
+    return (j.results || []).filter(x => x && x.previewUrl).map(x => this._normalize(x));
   },
 
   // Lien music.apple.com : morceau / album / artiste = ID numérique iTunes → lecture directe.
@@ -698,7 +698,7 @@ export const apple = {
     if (!/^\d+$/.test(id)) throw new Error('ID Apple Music introuvable dans le lien.');
     if (kind === 'song') {
       const rs = await itunesLookup(id);
-      const t = rs.find(r => r.trackId) || rs[0];
+      const t = (rs || []).find(r => r && r.trackId) || (rs || [])[0];
       if (!t) throw new Error('Morceau introuvable sur iTunes.');
       return { name: `${t.artistName} — ${t.trackName}`, tracks: [this._normalize(t)] };
     }
@@ -947,7 +947,7 @@ export const soundcloud = {
         const res = await this._api('/resolve?url=' + encodeURIComponent(u));
         if (res.kind === 'playlist' && Array.isArray(res.tracks)) {
           for (const t of res.tracks.slice(0, 200)) {
-            if (t.title) setTracks.push({ artist: t.user?.username || '', title: t.title });
+            if (t && t.title) setTracks.push({ artist: t.user?.username || '', title: t.title });
           }
         }
       } catch { /* rate-limit ou set privé → on continue avec les liens unitaires */ }
@@ -1033,7 +1033,7 @@ export const qobuz = {
       const alb = (r.data || [])[0];
       if (!alb) throw new Error('Album Qobuz introuvable — colle plutôt la liste des morceaux.');
       const tr = await dzApi(`/album/${alb.id}/tracks?limit=200`);
-      const tracks = (tr.data || []).map(t => deezer._normalize(t));
+      const tracks = (tr.data || []).filter(Boolean).map(t => deezer._normalize(t));
       await deezer._attachGenres(tracks);
       return { name: `${alb.title} — ${alb.artist?.name || ''} (Qobuz)`, tracks: tracks.map(t => ({ ...t, platform: 'qobuz' })) };
     }
@@ -1042,7 +1042,7 @@ export const qobuz = {
     const art = (r.data || [])[0];
     if (!art) throw new Error('Artiste Qobuz introuvable — colle plutôt la liste des morceaux.');
     const tr = await dzApi(`/artist/${art.id}/top?limit=50`);
-    const tracks = (tr.data || []).map(t => deezer._normalize(t));
+    const tracks = (tr.data || []).filter(Boolean).map(t => deezer._normalize(t));
     await deezer._attachGenres(tracks);
     return { name: `${art.name} (Qobuz)`, tracks: tracks.map(t => ({ ...t, platform: 'qobuz' })) };
   },
@@ -1120,7 +1120,7 @@ export async function resolveList(items, onProgress) {
     for (const q of tiers) {
       try {
         const r = await dzApi('/search?q=' + encodeURIComponent(q) + '&limit=5');
-        const hit = (r.data || []).find(x => x.preview) || (r.data || [])[0];
+        const hit = (r.data || []).find(x => x && x.preview) || (r.data || [])[0];
         if (hit) { t = deezer._normalize(hit); break; }
       } catch { /* essaie le suivant */ }
     }

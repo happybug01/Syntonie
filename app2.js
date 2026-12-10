@@ -306,3 +306,61 @@ window.SYN_deepCreate = async function deepCreate(platformObj, item) {
   setStatus(status, `✅ ${created} radios créées depuis « ${baseName} » — dans « Mes stations » 👆`);
   toast(`✅ ${created} radios créées depuis « ${baseName} » 📻`);
 };
+
+// ============================================================
+// BOOT déplacé depuis app.js (marge de taille) + lien #r= partagé
+// ============================================================
+import { parseImport, resolveList } from './platforms.js';
+
+window.SYN_updateAccountUI = function () {
+  const { el, account } = window.SYN;
+  if (el.btnAccount) el.btnAccount.textContent = account.user ? '👤 ' + (account.user.email || 'Compte') : '👤 Compte';
+  if (el.accSync) el.accSync.textContent = account.lastSync
+    ? '☁️ Dernière synchro : ' + new Date(account.lastSync).toLocaleString('fr-FR')
+    : '☁️ Synchro automatique active';
+};
+
+async function loadSharedRadio() {
+  if (!location.hash.startsWith('#r=')) return;
+  const { toast, deezer, startRadio } = window.SYN;
+  try {
+    const b64 = location.hash.slice(3).replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b64);
+    const payload = JSON.parse(decodeURIComponent(Array.from(bin, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')).join('')));
+    history.replaceState(null, '', location.pathname + location.hash); // garde le hash le temps du traitement
+    toast('📻 Chargement de la radio partagée…');
+    const items = parseImport((payload.tracks || []).join('\n'));
+    const tracks = await resolveList(items, (i, n) => toast(`📻 Radio partagée : résolution ${i}/${n}…`));
+    if (tracks.length) startRadio(deezer, tracks, payload.label || 'Radio partagée', { name: payload.name || payload.label || 'Radio partagée 📻' })
+      .catch(e => toast('⚠️ ' + e.message));
+    else toast('Impossible de résoudre la radio partagée 😕');
+  } catch (e) { console.warn('lien radio partagé:', e.message); toast('⚠️ Lien de radio invalide'); }
+}
+
+// retour OAuth Spotify au chargement (?code= succès MAIS AUSSI ?error=invalid_client)
+window.SYN_boot = async function boot() {
+  const { el, toast, spotify, deezer, account, setStatus, renderMyRadios, loadMyPlaylists } = window.SYN;
+  try {
+    const q0 = new URLSearchParams(location.search);
+    if (q0.get('code') || q0.get('error')) {
+      try {
+        const r = await spotify.handleCallback();
+        if (r === true) {
+          toast('Spotify connecté ✅');
+          await spotify.me();
+          await loadMyPlaylists();
+        }
+      } catch (e) { setStatus(el.statusSpotify, e.message, true); }
+    } else if (spotify.hasToken()) {
+      setStatus(el.statusSpotify, 'Session Spotify active ✔');
+    }
+    if (deezer.hasSession()) setStatus(el.statusDeezer, 'Session Deezer active ✔ — bouton « Se connecter avec Deezer » pour tes playlists privées + Flow');
+  } catch (e) { console.warn('boot:', e); }
+  try {
+    account.init();
+    window.SYN_updateAccountUI();
+    renderMyRadios();
+    loadSharedRadio();
+  } catch (e) { console.warn('boot2:', e); }
+};
+window.SYN_boot();

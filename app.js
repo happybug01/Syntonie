@@ -57,8 +57,9 @@ const store = {
 };
 // échappe une valeur avant insertion dans innerHTML (noms de playlists/artistes = données tierces)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const getRadios = () => store.get('rp.radios', []);
-const getLikedTracks = () => store.get('rp.likedTracks', []);
+// validation de forme : une valeur corrompue ne doit JAMAIS tuer le module
+const getRadios = () => { const v = store.get('rp.radios', []); return Array.isArray(v) ? v : []; };
+const getLikedTracks = () => { const v = store.get('rp.likedTracks', []); return Array.isArray(v) ? v : []; };
 const liked = new Set(getLikedTracks().map(t => t.id));
 let currentRadioName = 'Radio Perso';
 let currentAnimator = PERSONAS[0].name;
@@ -193,20 +194,7 @@ $('#btn-share').onclick = async () => {
   } catch { toast('Copie manuelle : ' + location.origin + location.pathname + '#r=…'); }
 };
 // chargement d'une radio partagée via #r=…
-async function loadSharedRadio() {
-  if (!location.hash.startsWith('#r=')) return;
-  try {
-    const b64 = location.hash.slice(3).replace(/-/g, '+').replace(/_/g, '/');
-    const bin = atob(b64);
-    const payload = JSON.parse(decodeURIComponent(Array.from(bin, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')).join('')));
-    history.replaceState(null, '', location.pathname);
-    toast('📻 Chargement de la radio partagée…');
-    const items = parseImport((payload.tracks || []).join('\n'));
-    const tracks = await resolveList(items, (i, n) => toast(`📻 Radio partagée : résolution ${i}/${n}…`));
-    if (tracks.length) startRadio(deezer, tracks, payload.label || 'Radio partagée', { name: payload.name || payload.label || 'Radio partagée 📻' });
-    else toast('Impossible de résoudre la radio partagée 😕');
-  } catch (e) { console.warn('lien radio partagé:', e.message); }
-}
+// loadSharedRadio() est déplacé dans app2.js (marge de taille du fichier)
 const showScreen = (name) => {
   el.home.classList.toggle('active', name === 'home');
   el.radio.classList.toggle('active', name === 'radio');
@@ -268,30 +256,7 @@ $('#btn-save-client-id').onclick = () => {
   el.statusModal.textContent = (r.ok ? '' : '⚠️ ') + r.msg;
 };
 
-// retour OAuth Spotify au chargement de la page
-// (?code= succès MAIS AUSSI ?error=invalid_client : sans ça, un Client ID perso
-//  refusé par Spotify laissait la page sans aucun retour ni fallback)
-(async () => {
-  const q0 = new URLSearchParams(location.search);
-  if (q0.get('code') || q0.get('error')) {
-    try {
-      const r = await spotify.handleCallback();
-      if (r === true) {
-        toast('Spotify connecté ✅');
-        await spotify.me();
-        await loadMyPlaylists();
-      }
-      // 'retry-default-client' = on a relancé la connexion avec le Client ID partagé
-    } catch (e) { setStatus(el.statusSpotify, e.message, true); }
-  } else if (spotify.hasToken()) {
-    setStatus(el.statusSpotify, 'Session Spotify active ✔');
-  }
-  if (deezer.hasSession()) setStatus(el.statusDeezer, 'Session Deezer active ✔ — bouton « Se connecter avec Deezer » pour tes playlists privées + Flow');
-  account.init(); // compte + synchro cloud (no-op si Firebase non configuré)
-  updateAccountBtn();
-  renderMyRadios();
-  loadSharedRadio(); // lien #r=… partagé
-})();
+// le boot (retour OAuth Spotify, compte, radios, lien #r= partagé) est dans app2.js → window.SYN_boot()
 
 // ============================================================
 // CONNEXION — DEEZER
@@ -388,8 +353,10 @@ $('#btn-apple-go').onclick = async () => {
     const items = parseImport(v);
     if (!items.length) { setStatus(el.statusApple, 'Aucun morceau reconnu dans ce texte.', true); return; }
     setStatus(el.statusApple, `${items.length} morceaux détectés, résolution…`);
-    const tracks = await resolveList(items, (i, n) => setStatus(el.statusApple, `Résolution ${i}/${n}…`));
-    startRadio(deezer, tracks, 'Apple Music (liste collée)');
+    try {
+      const tracks = await resolveList(items, (i, n) => setStatus(el.statusApple, `Résolution ${i}/${n}…`));
+      startRadio(deezer, tracks, 'Apple Music (liste collée)');
+    } catch (e) { setStatus(el.statusApple, '⚠️ ' + e.message, true); }
   }
 };
 
@@ -471,12 +438,14 @@ $('#input-file').onchange = async (e) => {
   const f = e.target.files[0];
   e.target.value = ''; // reset pour pouvoir re-choisir le même fichier
   if (!f) return;
-  setStatus(el.statusFile, `Lecture de ${f.name}…`);
-  const items = parseImport(await f.text());
-  if (!items.length) { setStatus(el.statusFile, 'Aucun morceau reconnu dans ce fichier.', true); return; }
-  setStatus(el.statusFile, `${items.length} morceaux détectés, résolution…`);
-  const tracks = await resolveList(items, (i, n) => setStatus(el.statusFile, `Résolution ${i}/${n}…`));
-  startRadio(deezer, tracks, f.name);
+  try {
+    setStatus(el.statusFile, `Lecture de ${f.name}…`);
+    const items = parseImport(await f.text());
+    if (!items.length) { setStatus(el.statusFile, 'Aucun morceau reconnu dans ce fichier.', true); return; }
+    setStatus(el.statusFile, `${items.length} morceaux détectés, résolution…`);
+    const tracks = await resolveList(items, (i, n) => setStatus(el.statusFile, `Résolution ${i}/${n}…`));
+    startRadio(deezer, tracks, f.name);
+  } catch (e) { setStatus(el.statusFile, '⚠️ ' + e.message, true); }
 };
 
 $('#btn-demo').onclick = async (e) => {
@@ -486,7 +455,8 @@ $('#btn-demo').onclick = async (e) => {
     const items = DEMO_TRACKS.map(([artist, title]) => ({ artist, title }));
     const tracks = await resolveList(items, (i, n) => { btn.textContent = `Résolution ${i}/${n}…`; });
     startRadio(deezer, tracks, 'Démo', { kind: 'demo' });
-  } finally { btn.disabled = false; btn.textContent = 'Lancer la démo'; }
+  } catch (e) { toast('⚠️ Démo : ' + e.message); }
+  finally { btn.disabled = false; btn.textContent = 'Lancer la démo'; }
 };
 
 // ============================================================
@@ -752,14 +722,7 @@ $('#dj-test').onclick = async () => {
 // ============================================================
 // COMPTE SYNTONIE (synchro multi-appareils via Firebase)
 // ============================================================
-function updateAccountBtn() {
-  el.btnAccount.textContent = account.user ? '👤 ' + (account.user.email || 'Compte') : '👤 Compte';
-}
-function updateAccSync() {
-  el.accSync.textContent = account.lastSync
-    ? '☁️ Dernière synchro : ' + new Date(account.lastSync).toLocaleString('fr-FR')
-    : '☁️ Synchro automatique active';
-}
+// updateAccountBtn()/updateAccSync() sont déplacés dans app2.js
 function openAccountModal() {
   el.accModal.classList.remove('hidden');
   const logged = !!account.user;
@@ -770,11 +733,11 @@ function openAccountModal() {
     ? ''
     : '⚠️ Mode local uniquement : remplis firebase-config.js (voir README « Compte ») pour activer les comptes et la synchro.';
   document.getElementById('acc-google').style.display = account.enabled ? '' : 'none';
-  updateAccSync();
+  window.SYN_updateAccountUI && window.SYN_updateAccountUI();
 }
 el.btnAccount.onclick = openAccountModal;
 $('#acc-close').onclick = () => el.accModal.classList.add('hidden');
-window.addEventListener('rp-account', () => { updateAccountBtn(); updateAccSync(); renderMyRadios(); });
+window.addEventListener('rp-account', () => { window.SYN_updateAccountUI && window.SYN_updateAccountUI(); renderMyRadios(); });
 $('#acc-login').onclick = async () => {
   el.accStatus.classList.remove('error');
   el.accStatus.textContent = 'Connexion…';
@@ -956,8 +919,12 @@ async function startRadio(platformObj, tracks, label, opts = {}) {
       else if (dj.quotaExhausted(q)) { dj._quotaOut = true; toast('⚠️ Quota ElevenLabs atteint — pas de voix IA ce coup-ci, la radio continue en musique'); }
     }).catch(() => {});
   }
-  await radio.start();
+  try { await radio.start(); }
+  catch (e) { console.warn('radio.start:', e); toast('⚠️ ' + e.message); setStatus(el.statusSpotify, e.message, true); }
 }
+
+// appels radio sûrs : jamais de promesse non rattrapée (sinon la lecture meurt en silence)
+const safeRadio = (fn) => { try { const p = fn(); if (p && p.catch) p.catch(e => toast('⚠️ ' + e.message)); } catch (e) { toast('⚠️ ' + e.message); } };
 
 function handleRadioEvent(ev) {
   if (ev.type === 'current') {
@@ -1084,7 +1051,7 @@ async function playCurrent(track, reasons) {
   }).catch((e) => {
     console.warn(e);
     toast('Lecture impossible pour ce morceau, suivant…');
-    radio?.next();
+    if (radio) safeRadio(() => radio.next());
   });
 }
 
@@ -1146,7 +1113,7 @@ function renderQueue(queue) {
     li.querySelector('.q-title').textContent = t.title;
     li.querySelector('.q-artist').textContent = t.artist;
     li.title = '▶ Lire ce morceau maintenant';
-    li.onclick = () => { if (radio) { toast('▶ ' + t.title); radio.playAt(i); } };
+    li.onclick = () => { if (radio) { toast('▶ ' + t.title); safeRadio(() => radio.playAt(i)); } };
     el.queueList.appendChild(li);
   });
 }
@@ -1181,7 +1148,7 @@ function renderProfile() {
 
 // ---------- contrôles ----------
 el.btnPlay.onclick = async () => { try { await player.toggle(); } catch (e) { toast(e.message); } };
-el.btnSkip.onclick = () => { player.stopVoice(); dj.stop(); playToken++; radio?.skip(); };
+el.btnSkip.onclick = () => { player.stopVoice(); dj.stop(); playToken++; if (radio) safeRadio(() => radio.skip()); };
 el.btnLike.onclick = () => {
   if (!radio?.current) return;
   const t = radio.current;
@@ -1200,7 +1167,7 @@ el.btnLike.onclick = () => {
   toast(liked.has(t.id) ? '👍 Aimé ! La radio s\'adapte + alimente la radio Cœur ❤️.' : '👍 retiré');
   if (el.home.classList.contains('active')) renderMyRadios();
 };
-el.btnDislike.onclick = () => { radio?.dislike(); toast('👎 Noté — la radio évitera ce style'); };
+el.btnDislike.onclick = () => { if (radio) safeRadio(() => radio.dislike()); toast('👎 Noté — la radio évitera ce style'); };
 el.volume.oninput = () => { player.setVolume(+el.volume.value); player.voice.volume = +el.volume.value / 100; };
 el.seek.oninput = () => {
   const d = player.durationMs;
@@ -1209,7 +1176,7 @@ el.seek.oninput = () => {
 $('#btn-back').onclick = () => { saveStateNow(); player.stopVoice(); dj.stop(); playToken++; showScreen('home'); renderMyRadios(); };
 el.profilePanel && ($('#btn-profile-toggle').onclick = () => el.profilePanel.classList.toggle('hidden'));
 
-player.on('ended', () => radio?.next());
+player.on('ended', () => { if (radio) safeRadio(() => radio.next()); });
 
 // ============================================================
 // Pont vers app2.js : app.js est découpé en deux modules (limite de taille
@@ -1218,7 +1185,7 @@ player.on('ended', () => radio?.next());
 window.SYN = {
   el, player, toast, account, dj, spotify, deezer, youtube,
   openDjModal, scheduleSaveState, setRing, fmtTime,
-  tracksForItem, startRadio, saveRadio, renderMyRadios, setStatus,
+  tracksForItem, startRadio, saveRadio, renderMyRadios, setStatus, loadMyPlaylists,
   get currentRadioName() { return currentRadioName; },
   get radio() { return radio; },
   get playToken() { return playToken; }, set playToken(v) { playToken = v; },
