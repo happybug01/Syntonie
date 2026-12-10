@@ -308,12 +308,17 @@ export function createRadio({ platform, seedTracks, onEvent, name, animator, ini
         const sc = scoreTrack(t, profile, this.station, feedback, history, prev, recentArtists);
         pool.push({ t, score: sc.score + 2, reasons: ['dans ta playlist', ...sc.reasons] });
       }
-      if (!pool.length) {
-        // toute la playlist a déjà été écoutée (history pleine) : on recommence la radio
-        if (history.size) { history.clear(); save(); exclude.clear(); }
-        else { emit('queue', { queue: this.queue }); return; }
-        continue; // re-boucle avec un exclude vidé
+      if (!pool.length && history.size) {
+        // toute la playlist a déjà été écoutée (history pleine) : on efface l'historique
+        // et on re-rempit le pool depuis les seeds pour recommencer la radio
+        history.clear(); save(); exclude.clear();
+        for (const t of seedTracks) {
+          if (pool.some(p2 => p2.t.id === t.id)) continue;
+          const sc = scoreTrack(t, profile, this.station, feedback, history, prev, recentArtists);
+          pool.push({ t, score: sc.score + 2, reasons: ['dans ta playlist', ...sc.reasons] });
+        }
       }
+      if (!pool.length) { emit('queue', { queue: this.queue }); return; }
 
       // 2) sélection DIVERSIFIÉE par cluster (round-robin) puis chaîne gloutonne :
       //    la file ordonnée pour des transitions douces, avec changement de bloc
