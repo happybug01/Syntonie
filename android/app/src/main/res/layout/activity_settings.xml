@@ -1,27 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent" android:layout_height="match_parent"
+  android:background="@drawable/bg_glow">
+<ScrollView android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
 <LinearLayout android:orientation="vertical" android:padding="20dp" android:layout_width="match_parent" android:layout_height="wrap_content">
-  <TextView android:text="🎙️ Antenne — voix de l'animateur" android:textStyle="bold" android:textSize="19sp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-  <RadioGroup android:id="@+id/engineGroup" android:layout_marginTop="12dp" android:layout_width="match_parent" android:layout_height="wrap_content">
-    <RadioButton android:id="@+id/engSystem" android:text="🧠 Voix du téléphone (FR, 100 % hors-ligne, aucune clé)" android:checked="true"/>
-    <RadioButton android:id="@+id/engGtts" android:text="☁️ Google Translate TTS (cloud, gratuit, aucune clé)"/>
-    <RadioButton android:id="@+id/engEleven" android:text="⭐ ElevenLabs (clé API, qualité studio)"/>
-  </RadioGroup>
-  <EditText android:id="@+id/elevenKey" android:hint="Clé ElevenLabs xi-… (optionnel)" android:inputType="textPassword" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"/>
-  <TextView android:text="Fréquence des annonces" android:layout_marginTop="14dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-  <Spinner android:id="@+id/freqSpinner" android:layout_width="match_parent" android:layout_height="wrap_content"/>
-  <CheckBox android:id="@+id/jinglesCheck" android:text="🎶 Jingles entre les morceaux" android:checked="true" android:layout_marginTop="10dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-  <CheckBox android:id="@+id/djEnabled" android:text="🎙️ Animateur activé entre les morceaux" android:checked="true" android:layout_marginTop="6dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-  <Button android:id="@+id/btnTest" android:text="🔊 Tester la voix" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp"/>
-  <TextView android:id="@+id/setStatus" android:textColor="@color/green" android:textSize="13sp" android:layout_marginTop="10dp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
-  <Button android:id="@+id/btnSave" android:text="💾 Enregistrer" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp"/>
 
-  <TextView android:text="🔄 Mise à jour de l'application" android:textStyle="bold" android:textSize="19sp" android:layout_marginTop="26dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-  <TextView android:id="@+id/updateVersion" android:textColor="@color/muted" android:textSize="13sp" android:layout_marginTop="4dp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
-  <Button android:id="@+id/btnCheckUpdate" android:text="🔎 Vérifier les mises à jour" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"/>
-  <TextView android:id="@+id/updateStatus" android:textColor="@color/green" android:textSize="13sp" android:layout_marginTop="8dp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
-  <ProgressBar android:id="@+id/updateProgress" style="?android:attr/progressBarStyleHorizontal" android:max="100" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"/>
-  <TextView android:id="@+id/updateProgressText" android:textColor="@color/muted" android:textSize="12sp" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content"/>
-  <Button android:id="@+id/btnDownloadUpdate" android:text="⬇ Télécharger et installer la mise à jour" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"/>
+  <TextView android:text="🎙️ Antenne" android:fontFamily="sans-serif-medium" android:textStyle="bold" android:textSize="22sp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+  <TextView android:text="La voix de l'animateur entre les morceaux" android:textColor="@color/muted" android:textSize="13sp" android:layout_marginTop="2dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+
+  <LinearLayout android:orientation="vertical" android:background="@drawable/card_bg" android:padding="16dp" android:layout_marginTop="12dp" android:layout_width="match_parent" android:layout_height="wrap_content">
+    <RadioGroup android:id="@+id/engineGroup" android:layout_width="match_parent" android:layout_height="wrap_content">
+      <RadioButton android:id="@+id/engSystem" android:text="🧠 Voix du téléphone (FR, 100 % hors-ligne, aucune clé)" android:checked="true" android:padding="6dp"/>
+      <RadioButton android:id="@+id/engGtts" android:text="☁️ Google Translate TTS (cloud, gratuit, aucune clé)" android:padding="6dp"/>
+      <RadioButton android:id="@+id/engEleven" android:text="⭐ ElevenLabs (clé API, qualité studio)" android:padding="6dp"/>
+    </RadioGroup>
+    <EditText android:id="@+id/elevenKey" android:hint="Clé ElevenLabs xi-… (optionnel)" android:textColorHint="@color/muted" android:textColor="@color/text" android:background="@drawable/edit_bg" android:padding="14dp" android:textSize="14sp" android:inputType="textPassword" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp"/>
+    <TextView android:text="Fréquence des annonces" android:layout_marginTop="14dp" android:textColor="@color/muted" android:textSize="13sp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <Spinner android:id="@+id/freqSpinner" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp"/>
+    <CheckBox android:id="@+id/jinglesCheck" android:text="🎶 Jingles entre les morceaux" android:checked="true" android:layout_marginTop="10dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <CheckBox android:id="@+id/djEnabled" android:text="🎙️ Animateur activé entre les morceaux" android:checked="true" android:layout_marginTop="6dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <Button android:id="@+id/btnTest" android:text="🔊 Tester la voix" android:background="@drawable/btn_outline_bg" android:textColor="@color/text" android:textAllCaps="false" android:fontFamily="sans-serif-medium" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="14dp"/>
+    <TextView android:id="@+id/setStatus" android:textColor="@color/green" android:textSize="13sp" android:layout_marginTop="10dp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <Button android:id="@+id/btnSave" android:text="💾 Enregistrer" android:background="@drawable/btn_primary_bg" android:textColor="#FFFFFFFF" android:textAllCaps="false" android:fontFamily="sans-serif-medium" android:textSize="15sp" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="10dp"/>
+  </LinearLayout>
+
+  <LinearLayout android:orientation="vertical" android:background="@drawable/card_bg" android:padding="16dp" android:layout_marginTop="20dp" android:layout_marginBottom="12dp" android:layout_width="match_parent" android:layout_height="wrap_content">
+    <TextView android:text="🔄 Mise à jour de l'application" android:fontFamily="sans-serif-medium" android:textStyle="bold" android:textSize="17sp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/updateVersion" android:textColor="@color/muted" android:textSize="13sp" android:layout_marginTop="4dp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <Button android:id="@+id/btnCheckUpdate" android:text="🔎 Vérifier les mises à jour" android:background="@drawable/btn_outline_bg" android:textColor="@color/text" android:textAllCaps="false" android:fontFamily="sans-serif-medium" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="10dp"/>
+    <TextView android:id="@+id/updateStatus" android:textColor="@color/green" android:textSize="13sp" android:layout_marginTop="10dp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <ProgressBar android:id="@+id/updateProgress" style="?android:attr/progressBarStyleHorizontal" android:max="100" android:visibility="gone" android:progressTint="@color/accent" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp"/>
+    <TextView android:id="@+id/updateProgressText" android:textColor="@color/muted" android:textSize="12sp" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <Button android:id="@+id/btnDownloadUpdate" android:text="⬇ Télécharger et installer la mise à jour" android:background="@drawable/btn_primary_bg" android:textColor="#FFFFFFFF" android:textAllCaps="false" android:fontFamily="sans-serif-medium" android:visibility="gone" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="10dp"/>
+  </LinearLayout>
 </LinearLayout>
 </ScrollView>
+</FrameLayout>

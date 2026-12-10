@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- carte du site : dégradé vertical blanc 5%->2.5%, liseré, 18dp -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-  <solid android:color="@color/surface"/>
-  <stroke android:width="1dp" android:color="@color/border"/>
-  <corners android:radius="16dp"/>
+  <gradient android:angle="270" android:startColor="#0DFFFFFF" android:endColor="#06FFFFFF" />
+  <stroke android:width="1dp" android:color="#14FFFFFF" />
+  <corners android:radius="18dp" />
 </shape>

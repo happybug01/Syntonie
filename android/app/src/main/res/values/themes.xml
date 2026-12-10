@@ -1,10 +1,14 @@
 <resources>
   <style name="Theme.Syntonie" parent="Theme.Material3.Dark.NoActionBar">
-    <item name="android:windowBackground">@color/bg</item>
-    <item name="android:statusBarColor">@color/bg</item>
+    <item name="android:windowBackground">@drawable/bg_glow</item>
+    <item name="android:statusBarColor">#FF07070C</item>
+    <item name="android:navigationBarColor">#FF07070C</item>
     <item name="colorPrimary">@color/accent</item>
     <item name="colorOnPrimary">#FFFFFFFF</item>
     <item name="android:textColor">@color/text</item>
+    <item name="android:fontFamily">sans-serif</item>
+    <item name="colorAccent">@color/accent</item>
+    <item name="android:colorAccent">@color/accent</item>
   </style>
   <style name="Theme.Syntonie.Translucent" parent="Theme.Syntonie">
     <item name="android:windowIsTranslucent">true</item>

@@ -1,19 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent" android:layout_height="match_parent"
+  android:background="@drawable/bg_glow">
+<ScrollView android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
 <LinearLayout android:orientation="vertical" android:padding="20dp" android:layout_width="match_parent" android:layout_height="wrap_content">
-  <LinearLayout android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-    <TextView android:text="📻 Syntonie" android:fontFamily="sans-serif-medium" android:textSize="22sp" android:textStyle="bold" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"/>
-    <Button android:id="@+id/btnAccount" android:text="👤 Compte" style="@style/Widget.Material3.Button.TextButton" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-    <Button android:id="@+id/btnAntenne" android:text="🎙️ Antenne" style="@style/Widget.Material3.Button.TextButton" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+
+  <!-- header marque -->
+  <LinearLayout android:orientation="horizontal" android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content">
+    <TextView android:text="📻" android:textSize="20sp" android:background="@drawable/btn_circle_primary" android:gravity="center" android:layout_width="40dp" android:layout_height="40dp"/>
+    <TextView android:text="Syntonie" android:fontFamily="sans-serif-medium" android:textSize="24sp" android:textStyle="bold" android:layout_marginStart="10dp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"/>
+    <Button android:id="@+id/btnAccount" android:text="👤 Compte" android:background="@drawable/btn_outline_bg" android:textColor="@color/text" android:textAllCaps="false" android:fontFamily="sans-serif-medium" android:textSize="13sp" android:minWidth="0dp" android:paddingStart="14dp" android:paddingEnd="14dp" android:layout_width="wrap_content" android:layout_height="40dp"/>
+    <Button android:id="@+id/btnAntenne" android:text="🎙️" android:background="@drawable/btn_outline_bg" android:textColor="@color/text" android:textAllCaps="false" android:textSize="15sp" android:minWidth="0dp" android:layout_marginStart="8dp" android:paddingStart="12dp" android:paddingEnd="12dp" android:layout_width="wrap_content" android:layout_height="40dp"/>
   </LinearLayout>
-  <TextView android:text="Ta playlist devient une radio." android:textColor="@color/muted" android:layout_marginTop="2dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-  <TextView android:text="📻 Mes radios" android:textStyle="bold" android:textSize="16sp" android:layout_marginTop="18dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-  <androidx.recyclerview.widget.RecyclerView android:id="@+id/radiosList" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:nestedScrollingEnabled="false"/>
-  <TextView android:text="🔌 Connecte une source" android:textStyle="bold" android:textSize="16sp" android:layout_marginTop="20dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-  <Button android:id="@+id/btnSpotify" android:text="Spotify — se connecter" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"/>
-  <EditText android:id="@+id/inputLink" android:hint="Lien Deezer / YouTube / SoundCloud / Apple Music, ou liste « Artiste — Titre »…" android:inputType="textMultiLine" android:minLines="2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp"/>
-  <Button android:id="@+id/btnGo" android:text="▶ Créer ma radio" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"/>
-  <Button android:id="@+id/btnDemo" android:text="✨ Lancer la démo (sans compte)" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"/>
-  <TextView android:id="@+id/status" android:textColor="@color/green" android:textSize="13sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp"/>
+  <TextView android:text="Ta playlist devient une radio." android:textColor="@color/muted" android:textSize="14sp" android:layout_marginTop="4dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+
+  <TextView android:text="📻 Mes radios" android:fontFamily="sans-serif-medium" android:textStyle="bold" android:textSize="17sp" android:layout_marginTop="22dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+  <androidx.recyclerview.widget.RecyclerView android:id="@+id/radiosList" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:nestedScrollingEnabled="false"/>
+
+  <TextView android:text="🔌 Connecte une source" android:fontFamily="sans-serif-medium" android:textStyle="bold" android:textSize="17sp" android:layout_marginTop="24dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+  <LinearLayout android:orientation="vertical" android:background="@drawable/card_bg" android:padding="16dp" android:layout_marginTop="8dp" android:layout_width="match_parent" android:layout_height="wrap_content">
+    <Button android:id="@+id/btnSpotify" android:text="Spotify — se connecter" android:background="@drawable/btn_primary_bg" android:textColor="#FFFFFFFF" android:textAllCaps="false" android:fontFamily="sans-serif-medium" android:textSize="15sp" android:layout_width="match_parent" android:layout_height="52dp"/>
+    <EditText android:id="@+id/inputLink" android:hint="Lien Deezer / YouTube / SoundCloud / Apple Music, ou liste « Artiste — Titre »…" android:textColorHint="@color/muted" android:textColor="@color/text" android:background="@drawable/edit_bg" android:padding="14dp" android:textSize="14sp" android:inputType="textMultiLine" android:minLines="2" android:gravity="top" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"/>
+    <Button android:id="@+id/btnGo" android:text="▶ Créer ma radio" android:background="@drawable/btn_primary_bg" android:textColor="#FFFFFFFF" android:textAllCaps="false" android:fontFamily="sans-serif-medium" android:textSize="15sp" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="12dp"/>
+    <Button android:id="@+id/btnDemo" android:text="✨ Lancer la démo (sans compte)" android:background="@drawable/btn_outline_bg" android:textColor="@color/text" android:textAllCaps="false" android:fontFamily="sans-serif-medium" android:textSize="14sp" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="10dp"/>
+    <TextView android:id="@+id/status" android:textColor="@color/green" android:textSize="13sp" android:layout_marginTop="12dp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+  </LinearLayout>
 </LinearLayout>
 </ScrollView>
+</FrameLayout>

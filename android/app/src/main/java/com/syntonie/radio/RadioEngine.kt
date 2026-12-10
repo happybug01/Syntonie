@@ -80,11 +80,11 @@ object RadioEngine {
     val genreList = genres.take(12)
     val hasFeat = sample.any { it.features != null }
     val points = sample.map { vecOf(it, genreList, hasFeat) }
-    val k = (3..10).randomOrNull() ?: 3
-    val kk = maxOf(3, minOf(10, sqrt(sample.size / 8.0).toInt()))
+    // k borné par le nombre de points (sinon AIOOBE avec 1-2 morceaux)
+    val kk = minOf(maxOf(3, minOf(10, sqrt(sample.size / 8.0).toInt())), sample.size.coerceAtLeast(1))
     val (centroids, assign) = if (points.isEmpty()) emptyList<List<Double>>() to IntArray(0) else kmeans(points, kk)
     val clusters = centroids.mapIndexed { ci, c ->
-      val members = sample.filterIndexed { i, _ -> assign[ci].let { assign[i] == ci } }
+      val members = sample.filterIndexed { i, _ -> assign[i] == ci } // NB: assign a la taille de points, pas des centroïdes
       val gc = HashMap<String, Int>()
       members.forEach { t -> t.genres.forEach { gc[it] = (gc[it] ?: 0) + 1 } }
       val genre = gc.entries.maxByOrNull { it.value }?.key ?: "variétés"
