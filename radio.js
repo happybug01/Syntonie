@@ -413,6 +413,29 @@ export function createRadio({ platform, seedTracks, onEvent, name, animator, ini
       return this._next();
     },
 
+    // réordonne la file (drag & drop / boutons ↑↓)
+    move(from, to) {
+      if (from === to || !this.queue[from] || to < 0 || to >= this.queue.length) return;
+      const [t] = this.queue.splice(from, 1);
+      this.queue.splice(to, 0, t);
+      emit('queue', { queue: this.queue });
+    },
+
+    // retire un morceau de la file
+    removeAt(i) {
+      if (!this.queue[i]) return null;
+      const [t] = this.queue.splice(i, 1);
+      emit('queue', { queue: this.queue });
+      this._fill();
+      return t;
+    },
+
+    clearQueue() {
+      this.queue = [];
+      emit('queue', { queue: this.queue });
+      this._fill();
+    },
+
     like() {
       this._applyFeedback(this.current, +0.6, +0.3, true);
       this._rescore();

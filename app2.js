@@ -214,19 +214,178 @@ document.getElementById('btn-install')?.addEventListener('click', async () => {
   document.getElementById('install-pop-x').onclick = close;
   document.getElementById('install-pop-close').onclick = close;
   pop.addEventListener('click', (e) => { if (e.target === pop) close(); });
-  setTimeout(() => pop.classList.remove('hidden'), 1400);
+  const dejaVu = localStorage.getItem('rp.visited') === '1';
+  localStorage.setItem('rp.visited', '1');
+  setTimeout(() => { if (!localStorage.getItem('rp.installPop')) pop.classList.remove('hidden'); }, dejaVu ? 8000 : 30000);
 })();
 
-// ---------- raccourcis clavier (écran radio) ----------
+// ---------- raccourcis clavier (tous écrans) ----------
+const openModalEl = () => document.querySelector('.modal:not(.hidden)') || (!document.getElementById('install-pop').classList.contains('hidden') ? document.getElementById('install-pop') : null);
 document.addEventListener('keydown', (e) => {
   const tag = e.target?.tagName;
-  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  const typing = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+  // Échap : ferme la modale/popup ouverte, sinon retour accueil depuis l'écran radio
+  if (e.key === 'Escape') {
+    const m = openModalEl();
+    if (m) { e.preventDefault(); m.classList.add('hidden'); if (m.id === 'install-pop') localStorage.setItem('rp.installPop', '1'); return; }
+    if (el.radio.classList.contains('active') && !typing) { e.preventDefault(); el.btnBack?.click(); }
+    return;
+  }
+  if (typing) return;
+  // "?" : aide · "/" : focus sur la recherche
+  if (e.key === '?') { e.preventDefault(); document.getElementById('btn-help')?.click(); return; }
+  if (e.key === '/') { e.preventDefault(); document.getElementById('global-search')?.focus(); return; }
   if (!el.radio.classList.contains('active')) return;
   if (e.code === 'Space') { e.preventDefault(); el.btnPlay.onclick(); }
   else if (e.key === 'ArrowRight') { el.btnSkip.onclick(); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); el.btnLike.onclick(); }
   else if (e.key === 'ArrowDown') { e.preventDefault(); el.btnDislike.onclick(); }
 });
+
+// ---------- modale aide ----------
+(() => {
+  const open = () => el.helpModal.classList.remove('hidden');
+  document.getElementById('btn-help').onclick = open;
+  document.getElementById('help-close').onclick = () => el.helpModal.classList.add('hidden');
+  el.helpModal.addEventListener('click', (e) => { if (e.target === el.helpModal) el.helpModal.classList.add('hidden'); });
+})();
+
+// ---------- accessibilité des modales : focus à l'ouverture ----------
+(() => {
+  let lastFocus = null;
+  const wrap = (openFn) => function (...a) {
+    lastFocus = document.activeElement;
+    const r = openFn.apply(this, a);
+    const m = document.querySelector('.modal:not(.hidden) .modal-box');
+    const f = m?.querySelector('input, select, button:not([id$="-close"])');
+    (f || m)?.focus?.();
+    return r;
+  };
+  for (const k of ['openDjModal']) if (typeof SYN[k] === 'function') SYN[k] = wrap(SYN[k]);
+  // modales spotify / compte / aide : focus à l'ouverture via délégation
+  document.querySelectorAll('.modal').forEach((m) => {
+    const obs = new MutationObserver(() => {
+      if (!m.classList.contains('hidden')) {
+        lastFocus = document.activeElement;
+        const f = m.querySelector('.modal-box input, .modal-box select, .modal-box .btn.primary') || m.querySelector('.modal-box');
+        setTimeout(() => f?.focus?.(), 60);
+      }
+    });
+    obs.observe(m, { attributes: true, attributeFilter: ['class'] });
+  });
+  // Échap déjà géré globalement ; on restaure le focus à la fermeture
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && lastFocus && document.querySelector('.modal:not(.hidden)') === null) {
+      setTimeout(() => lastFocus?.focus?.(), 60);
+    }
+  });
+  // aria-live sur tous les statuts (annonces lisibles par les lecteurs d'écran)
+  document.querySelectorAll('.status').forEach((n) => n.setAttribute('aria-live', 'polite'));
+})();
+
+// ---------- recherche globale (déplacée depuis app.js) + historique ----------
+window.SYN_renderSearchHistory = function () {
+  const dl = document.getElementById('search-history');
+  if (!dl) return;
+  try {
+    const h = JSON.parse(localStorage.getItem('rp.searches') || '[]');
+    dl.innerHTML = h.map((q) => `<option value="${q.replace(/"/g, '&quot;')}">`).join('');
+  } catch (e) {}
+};
+window.SYN_globalSearch = async function () {
+  const inp = document.getElementById('global-search');
+  const q = inp.value.trim();
+  if (!q) return;
+  const btn = document.getElementById('btn-global-search');
+  btn.disabled = true; btn.textContent = 'Recherche…';
+  try {
+    const tracks = await resolveList([{ artist: '', title: q }]);
+    if (!tracks.length) { toast('Aucun morceau trouvé pour « ' + q + ' » 😕'); return; }
+    try {
+      const h = JSON.parse(localStorage.getItem('rp.searches') || '[]');
+      h.unshift(q); localStorage.setItem('rp.searches', JSON.stringify([...new Set(h)].slice(0, 8)));
+      window.SYN_renderSearchHistory();
+    } catch (e) {}
+    inp.value = '';
+    SYN.startRadio(SYN.deezer, tracks, 'Recherche', { name: '🔍 ' + (tracks[0].artist ? tracks[0].artist + ' — ' + tracks[0].title : q) });
+  } catch (e) { toast(e.message); }
+  finally { btn.disabled = false; btn.textContent = '▶ Écouter'; }
+};
+window.SYN_renderSearchHistory();
+
+// ---------- minuterie de sommeil (déplacée depuis app.js) + chip compte à rebours ----------
+(() => {
+  const sel = document.getElementById('sleep-timer');
+  const chip = document.getElementById('sleep-chip');
+  if (!sel) return;
+  let timer = null;
+  window.SYN_sleepDeadline = 0;
+  sel.onchange = (e) => {
+    clearTimeout(timer); timer = null;
+    window.SYN_sleepDeadline = 0;
+    chip.classList.add('hidden');
+    const m = +e.target.value;
+    if (m > 0) {
+      window.SYN_sleepDeadline = Date.now() + m * 60000;
+      timer = setTimeout(() => {
+        player.pause();
+        toast('😴 Bonne nuit ! La radio s\'est arrêtée toute seule');
+        e.target.value = '0';
+        window.SYN_sleepDeadline = 0;
+        chip.classList.add('hidden');
+      }, m * 60000);
+      toast(`😴 Minuterie réglée : arrêt dans ${m} min`);
+    }
+  };
+  setInterval(() => { // chip "😴 23:41" mis à jour chaque minute
+    const dl = window.SYN_sleepDeadline;
+    if (!dl) return;
+    const rest = dl - Date.now();
+    if (rest <= 0) { chip.classList.add('hidden'); return; }
+    const m = Math.floor(rest / 60000), sec = Math.floor((rest % 60000) / 1000);
+    chip.textContent = `😴 ${m}:${String(sec).padStart(2, '0')}`;
+    chip.classList.remove('hidden');
+  }, 1000);
+})();
+
+// ---------- panneau « Écouté récemment » ----------
+window.SYN_renderHistory = function () {
+  const ul = document.getElementById('history-list');
+  const empty = document.getElementById('history-empty');
+  if (!ul) return;
+  let rec = [];
+  try { rec = JSON.parse(localStorage.getItem('rp.recently') || '[]'); } catch (e) {}
+  ul.innerHTML = '';
+  empty.classList.toggle('hidden', rec.length > 0);
+  rec.slice(0, 10).forEach((t) => {
+    const li = document.createElement('li');
+    li.innerHTML = `<img src="${t.albumArt || ''}" onerror="this.style.visibility='hidden'" alt="">
+      <div class="q-body"><div class="q-title"></div><div class="q-artist"></div></div>`;
+    li.querySelector('.q-title').textContent = t.title;
+    li.querySelector('.q-artist').textContent = t.artist;
+    li.title = '▶ Relire ce morceau dans une radio';
+    li.onclick = async () => {
+      toast('🔍 ' + t.artist + ' — ' + t.title);
+      try {
+        const tracks = await resolveList([{ artist: t.artist, title: t.title }]);
+        if (tracks.length) SYN.startRadio(SYN.deezer, tracks, 'Écouté récemment', { name: '⏮ ' + t.title });
+        else toast('Morceau introuvable 😕');
+      } catch (e) { toast(e.message); }
+    };
+    ul.appendChild(li);
+  });
+};
+window.SYN_renderHistory();
+
+// ---------- indice gestes vinyle (une seule fois) ----------
+(() => {
+  if (localStorage.getItem('rp.gestHint')) return;
+  localStorage.setItem('rp.gestHint', '1');
+  const show = () => { toast('👆 Double-tap sur le vinyle = pause · swipe ← → = 👎 / ⏭'); };
+  const t = setInterval(() => {
+    if (document.getElementById('screen-radio').classList.contains('active')) { clearInterval(t); setTimeout(show, 2500); }
+  }, 1000);
+})();
 
 // ---------- visualiseur ----------
 const cv = el.viz.getContext('2d');

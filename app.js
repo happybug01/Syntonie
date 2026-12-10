@@ -28,6 +28,8 @@ const el = {
   volume: $('#volume'), seek: $('#seek'), timeCur: $('#time-cur'), timeDur: $('#time-dur'),
   playbackMode: $('#playback-mode'), playbackModeHome: $('#playback-mode-home'), srcBadge: $('#src-badge'),
   stationChips: $('#station-chips'), queueList: $('#queue-list'), nowCluster: $('#now-cluster'),
+  historyList: $('#history-list'), queueEmpty: $('#queue-empty'), historyEmpty: $('#history-empty'), btnBack: $('#btn-back'),
+  btnClearQueue: $('#btn-clear-queue'), sleepChip: $('#sleep-chip'), helpModal: $('#modal-help'),
   profilePanel: $('#profile-panel'), profileGenres: $('#profile-genres'), profileStats: $('#profile-stats'),
   modal: $('#modal-spotify'), redirectUri: $('#redirect-uri'), inputClientId: $('#input-client-id'),
   statusModal: $('#status-modal'), toast: $('#toast'),
@@ -147,36 +149,12 @@ $('#fs-minus-2').onclick = () => fsStep(-1);
 $('#fs-plus-2').onclick = () => fsStep(1);
 
 // ---------- recherche globale (hero) : un morceau -> une radio ----------
-async function globalSearch() {
-  const q = $('#global-search').value.trim();
-  if (!q) return;
-  const btn = $('#btn-global-search');
-  btn.disabled = true; btn.textContent = 'Recherche…';
-  try {
-    const tracks = await resolveList([{ artist: '', title: q }]);
-    if (!tracks.length) { toast('Aucun morceau trouvé pour « ' + q + ' » 😕'); return; }
-    $('#global-search').value = '';
-    startRadio(deezer, tracks, 'Recherche', { name: '🔍 ' + (tracks[0].artist ? tracks[0].artist + ' — ' + tracks[0].title : q) });
-  } catch (e) { toast(e.message); }
-  finally { btn.disabled = false; btn.textContent = '▶ Écouter'; }
-}
-$('#btn-global-search').onclick = globalSearch;
-$('#global-search').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); globalSearch(); } });
+// implémentée dans app2.js (app.js a atteint sa limite de taille) :
+$('#btn-global-search').onclick = () => window.SYN_globalSearch();
+$('#global-search').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); window.SYN_globalSearch(); } });
 
 // ---------- minuterie de sommeil ----------
-let sleepTimer = null;
-$('#sleep-timer').onchange = (e) => {
-  clearTimeout(sleepTimer); sleepTimer = null;
-  const m = +e.target.value;
-  if (m > 0) {
-    sleepTimer = setTimeout(() => {
-      player.pause();
-      toast('😴 Bonne nuit ! La radio s\'est arrêtée toute seule');
-      e.target.value = '0';
-    }, m * 60000);
-    toast(`😴 Minuterie réglée : arrêt dans ${m} min`);
-  }
-};
+// implémentée dans app2.js (app.js a atteint sa limite de taille) : window.SYN_initSleepTimer()
 
 // ---------- partage de la radio par lien (#r=…) ----------
 $('#btn-share').onclick = async () => {
@@ -928,6 +906,14 @@ const safeRadio = (fn) => { try { const p = fn(); if (p && p.catch) p.catch(e =>
 
 function handleRadioEvent(ev) {
   if (ev.type === 'current') {
+    try {
+      const rec = JSON.parse(localStorage.getItem('rp.recently') || '[]');
+      const item = { id: ev.track.id, title: ev.track.title, artist: ev.track.artist, albumArt: ev.track.albumArt || '', at: Date.now() };
+      const next = [item, ...rec.filter(r => r.id !== ev.track.id)].slice(0, 24);
+      localStorage.setItem('rp.recently', JSON.stringify(next));
+      account.touch();
+      window.SYN_renderHistory?.();
+    } catch (e) {}
     renderNowPlaying(ev.track, ev.reasons);
     if (radio && el.nowCluster) el.nowCluster.textContent = '🎧 ' + radio.clusterOf(ev.track);
     scheduleSaveState();
@@ -944,6 +930,7 @@ function renderNowPlaying(t, reasons) {
   el.art.src = t.albumArt || PLACEHOLDER_ART;
   window.SYN_updateMediaSession?.();
   el.npTitle.textContent = t.title;
+  el.npTitle.title = t.title;
   el.npArtist.textContent = t.artist + (t.album ? ' · ' + t.album : '');
   el.npWhy.textContent = reasons?.length ? 'Pourquoi ce morceau : ' + reasons.slice(0, 3).join(' · ') : '';
   el.npWhy.classList.toggle('hidden', !reasons?.length);
@@ -1106,17 +1093,27 @@ function renderStations() {
 
 function renderQueue(queue) {
   el.queueList.innerHTML = '';
+  el.queueEmpty.classList.toggle('hidden', queue.length > 0);
   queue.slice(0, 8).forEach((t, i) => {
     const li = document.createElement('li');
     li.innerHTML = `<img src="${esc(t.albumArt || PLACEHOLDER_ART)}" onerror="this.src='${PLACEHOLDER_ART}'" alt="">
-      <div><div class="q-title"></div><div class="q-artist"></div></div>`;
+      <div class="q-body"><div class="q-title"></div><div class="q-artist"></div></div>
+      <div class="q-actions">
+        <button class="q-btn" data-a="up" ${i === 0 ? 'disabled' : ''} aria-label="Monter dans la file" title="Monter">↑</button>
+        <button class="q-btn" data-a="down" ${i === queue.length - 1 ? 'disabled' : ''} aria-label="Descendre dans la file" title="Descendre">↓</button>
+        <button class="q-btn" data-a="rm" aria-label="Retirer de la file" title="Retirer">✕</button>
+      </div>`;
     li.querySelector('.q-title').textContent = t.title;
     li.querySelector('.q-artist').textContent = t.artist;
     li.title = '▶ Lire ce morceau maintenant';
-    li.onclick = () => { if (radio) { toast('▶ ' + t.title); safeRadio(() => radio.playAt(i)); } };
+    li.onclick = (e) => { if (e.target.closest('.q-btn') || !radio) return; toast('▶ ' + t.title); safeRadio(() => radio.playAt(i)); };
+    li.querySelector('[data-a=up]').onclick = () => radio && safeRadio(() => radio.move(i, i - 1));
+    li.querySelector('[data-a=down]').onclick = () => radio && safeRadio(() => radio.move(i, i + 1));
+    li.querySelector('[data-a=rm]').onclick = () => { if (radio) { const t2 = radio.removeAt(i); if (t2) toast('✕ retiré : ' + t2.title); } };
     el.queueList.appendChild(li);
   });
 }
+$('#btn-clear-queue').onclick = () => { if (radio) { safeRadio(() => radio.clearQueue()); toast('🗑 File vidée — la radio regénère la suite'); } };
 
 function renderProfile() {
   if (!radio) return;
