@@ -142,6 +142,7 @@ object Updater {
     val params = PackageInstaller.SessionParams(1)
     val sessionId = installer.createSession(params)
     val session = installer.openSession(sessionId)
+    var committed = false
     try {
       session.openWrite("syntonie-update", 0L, apk.length()).use { out ->
         apk.inputStream().use { it.copyTo(out) }
@@ -152,11 +153,15 @@ object Updater {
         if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
       try {
         session.commit(PendingIntent.getBroadcast(ctx, 0, intent, flags).intentSender)
+        committed = true
       } catch (se: SecurityException) {
         throw Exception("Permission « Installer des applications inconnues » manquante — autorise Syntonie dans les réglages Android, puis réessaie.")
       }
     } finally {
-      try { session.close() } catch (_: Exception) {}
+      // NE PAS fermer la session après commit : la fermer tout de suite annule l'action
+      // utilisateur en attente et la fenêtre de confirmation disparaît sans rien faire.
+      // Le système nettoie la session une fois le résultat reçu (voir InstallReceiver).
+      if (!committed) { try { session.close() } catch (_: Exception) {} }
     }
   }
 
