@@ -2,6 +2,8 @@
 // app2.js — seconde moitié de l'app (chargée après app.js).
 // Les bindings communs viennent du pont window.SYN exposé par app.js.
 // ============================================================
+import { buildProfile, generateIdentity, assignCluster } from './radio.js';
+
 const SYN = window.SYN;
 const { el, player, toast, account, dj, spotify, deezer, youtube,
         openDjModal, scheduleSaveState, setRing, fmtTime } = SYN;
@@ -243,3 +245,64 @@ const cv = el.viz.getContext('2d');
     cv.fillRect(i * bw + 1, H - h, bw - 2, h);
   }
 })();
+
+// ============================================================
+// ANALYSE EN PROFONDEUR : une playlist choisie (souvent en vrac,
+// 1000+ titres) -> profil complet de TOUS les morceaux -> clusters
+// k-means -> UNE RADIO PAR grand cluster de style, chacune avec son
+// nom et son animateur générés d'après le cluster. Prend le temps
+// qu'il faut, avec progression affichée.
+// ============================================================
+window.SYN_deepCreate = async function deepCreate(platformObj, item) {
+  const { setStatus, toast, el, tracksForItem, startRadio, saveRadio, renderMyRadios } = window.SYN;
+  const status = platformObj.id === 'spotify' ? el.statusSpotify : (el.statusDeezer || el.statusMore);
+  const tick = () => new Promise(r => setTimeout(r, 30));
+  setStatus(status, `📥 Récupération de « ${item.name} »…`);
+  const { name, tracks } = await tracksForItem(platformObj, item);
+  if (!tracks || !tracks.length) throw new Error('Aucun morceau récupéré (playlist vide ou privée ?)');
+  el.picker.classList.add('hidden');
+
+  // 1) profil en profondeur : échantillon jusqu'à 1500 morceaux pour le clustering
+  setStatus(status, `🔬 Analyse en profondeur de ${tracks.length} morceaux…`);
+  await tick();
+  const prof = buildProfile(tracks, 1500);
+
+  // 2) chaque morceau rejoint son cluster -> groupes de style
+  const groups = new Map();
+  for (let i = 0; i < tracks.length; i++) {
+    const key = assignCluster(tracks[i], prof);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(tracks[i]);
+    if (i % 250 === 0) { setStatus(status, `🎨 Classement des styles… ${Math.round((i / tracks.length) * 100)}%`); await tick(); }
+  }
+  const min = Math.max(6, Math.floor(tracks.length * 0.06)); // ignore les micro-clusters
+  const sig = [...groups.entries()].filter(([, a]) => a.length >= min).sort((a, b) => b[1].length - a[1].length).slice(0, 8);
+
+  const baseName = name || item.name;
+  if (sig.length <= 1) { // playlist homogène -> une seule radio
+    setStatus(status, `📻 Création de la radio « ${baseName} »…`);
+    await startRadio(platformObj, tracks, baseName, item.id === '__liked__' ? { kind: 'liked' } : {});
+    return;
+  }
+
+  // 3) une radio par cluster significatif, nommée d'après le style détecté
+  let first = true, created = 0;
+  for (const [key, arr] of sig) {
+    setStatus(status, `🎛️ Radio ${created + 1}/${sig.length} — « ${key} » (${arr.length} morceaux)…`);
+    await tick();
+    const sub = buildProfile(arr, 800);
+    const identity = generateIdentity(`${baseName} ${key}`, sub);
+    const label = `${baseName} · ${key}`;
+    if (first) {
+      first = false;
+      startRadio(platformObj, arr, label, { name: identity.name, animator: identity.animator })
+        .catch(e => toast(`⚠️ « ${key} » : ${e.message}`));
+    } else {
+      saveRadio(platformObj, arr, label, identity.name, identity.animator);
+    }
+    created++;
+  }
+  renderMyRadios();
+  setStatus(status, `✅ ${created} radios créées depuis « ${baseName} » — dans « Mes stations » 👆`);
+  toast(`✅ ${created} radios créées depuis « ${baseName} » 📻`);
+};

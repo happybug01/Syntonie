@@ -243,11 +243,9 @@ async function loadMyPlaylists() {
   const items = [{ id: '__liked__', name: '♥ Mes titres likés', count: '…', cover: '', owner: 'Spotify' }, ...list];
   setStatus(el.statusSpotify, `${list.length} playlists trouvées — coche une ou plusieurs 👇`);
   showPicker('Spotify — coche une ou plusieurs playlists', items, { type: 'spotify', multi: true }, async (item) => {
-    try {
-      setStatus(el.statusSpotify, `Analyse de « ${item.name} »…`);
-      const { name, tracks } = await tracksForItem(spotify, item);
-      await startRadio(spotify, tracks, name, item.id === '__liked__' ? { kind: 'liked' } : {});
-    } catch (e) { setStatus(el.statusSpotify, '⚠️ ' + e.message, true); toast('⚠️ ' + e.message); }
+    // analyse en profondeur : une playlist -> une radio par grand cluster de style (défini dans app2.js)
+    try { await window.SYN_deepCreate(spotify, item); }
+    catch (e) { setStatus(el.statusSpotify, '⚠️ ' + e.message, true); toast('⚠️ ' + e.message); }
   }, (items) => launchRadios(spotify, items));
 }
 
@@ -1214,6 +1212,7 @@ player.on('ended', () => radio?.next());
 window.SYN = {
   el, player, toast, account, dj, spotify, deezer, youtube,
   openDjModal, scheduleSaveState, setRing, fmtTime,
+  tracksForItem, startRadio, saveRadio, renderMyRadios, setStatus,
   get currentRadioName() { return currentRadioName; },
   get radio() { return radio; },
   get playToken() { return playToken; }, set playToken(v) { playToken = v; },

@@ -92,7 +92,7 @@ function transitionScore(prev, cand, recentArtists) {
   return s;
 }
 
-export function buildProfile(tracks) {
+export function buildProfile(tracks, sampleCap = 400) {
   // garde-fou : playlist vide -> profil neutre (pas de crash k-means)
   if (!tracks || !tracks.length) {
     return {
@@ -102,8 +102,8 @@ export function buildProfile(tracks) {
     };
   }
   // grosse playlist (1000+ titres) : échantillon représentatif pour l'analyse
-  const sample = tracks.length > 400
-    ? Array.from({ length: 400 }, (_, i) => tracks[Math.floor(i * tracks.length / 400)])
+  const sample = tracks.length > sampleCap
+    ? Array.from({ length: sampleCap }, (_, i) => tracks[Math.floor(i * tracks.length / sampleCap)])
     : tracks;
 
   const genreW = {}, artistW = {}, years = [], pops = [];
