@@ -221,6 +221,13 @@ export const spotify = {
     this._saveToken(await res.json());
   },
 
+  // 403 Spotify : souvent "compte non autorisé sur cette app" (mode développement, 25 users max)
+  _403msg(m) {
+    if (/not registered|developer dashboard/i.test(m || '')) return "Spotify refuse (403) : ton compte n'est PAS autorisé sur cette app Spotify (mode développement = 25 utilisateurs max). Ajoute ton e-mail Spotify sur developer.spotify.com/dashboard → ton app → « User Management », ou crée ta propre app et colle son Client ID via « Client ID… » (pense aussi à y enregistrer la Redirect URI). Sinon, crée ta radio SANS Spotify : colle un lien Deezer / YouTube / SoundCloud ou importe un fichier CSV ci-dessous.";
+    if (/premium/i.test(m || '')) return "Spotify refuse (403) : cet appel exige un compte Premium. Utilise plutôt un lien public ou un fichier.";
+    return "Spotify refuse (403 — Forbidden)" + (m ? ' : ' + m : '') + ". Réessaie avec un autre Client ID (« Client ID… »), ou crée ta radio depuis un lien Deezer / YouTube / SoundCloud / un fichier CSV (en bas de page).";
+  },
+
   async api(path, opts = {}) {
     let t = this._token();
     if (!t) throw new Error('Non connecté à Spotify.');
@@ -238,6 +245,17 @@ export const spotify = {
       res = await doFetch();
     }
     if (res.status === 204) return null;
+    if (res.status === 403) {
+      // retente une fois avec un token tout frais (scopes complets re-demandés)
+      try { await this._refresh(); t = this._token(); if (t) res = await doFetch(); } catch (e) { if (e.reauth) throw e; }
+      if (res.status === 204) return null;
+      if (res.ok) return res.json();
+      const body = await res.json().catch(() => ({}));
+      const msg = body?.error?.message || (typeof body?.error === 'string' ? body.error : '');
+      const e = new Error(this._403msg(msg));
+      e.status = 403;
+      throw e;
+    }
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       const msg = body?.error?.message || (typeof body?.error === 'string' ? body.error : '');
