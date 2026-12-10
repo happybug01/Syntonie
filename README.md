@@ -202,4 +202,4 @@ Modèle ElevenLabs par défaut : `eleven_multilingual_v2` (très bon en françai
 
 Site : aucune dépendance, aucun build — HTML + ES modules purs.
 
-<!-- deploy-stamp: retry4 2026-12-10T19:11:27.792Z -->
+<!-- deploy-stamp: retry5 2026-12-10T19:50:05.580Z -->
