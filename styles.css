@@ -239,7 +239,7 @@ input[type='range']::-moz-range-thumb {
 }
 .picker-list li:hover { background: var(--surface-2); }
 .picker-list li:has(.pl-check:checked) { background: rgba(139, 124, 246, 0.14); border: 1px solid rgba(139, 124, 246, 0.35); }
-.picker-list .pl-check { width: 18px; height: 18px; accent-color: var(--accent); flex: none; cursor: pointer; }
+.picker-list .pl-check { width: 24px; height: 24px; accent-color: var(--accent); flex: none; cursor: pointer; }
 .picker-list img { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; flex: none; }
 .picker-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
 .pl-name { font-weight: 600; font-size: 0.92rem; }

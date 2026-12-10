@@ -527,11 +527,14 @@ function renderPicker(items) {
     if (multi) {
       const cb = li.querySelector('.pl-check');
       cb.checked = pickerCtx.selected.has(it.id);
-      li.onclick = () => {
+      // taper la case = multi-sélection ; taper la ligne (ou ▶) = créer CETTE radio tout de suite
+      cb.onclick = (e) => {
+        e.stopPropagation();
         cb.checked = !cb.checked;
         if (cb.checked) pickerCtx.selected.add(it.id); else pickerCtx.selected.delete(it.id);
         updatePickerMultiBtn();
       };
+      li.onclick = () => { pickerCtx.onPick && pickerCtx.onPick(it); };
       li.querySelector('.pl-play').onclick = (e) => { e.stopPropagation(); pickerCtx.onPick && pickerCtx.onPick(it); };
     } else {
       li.onclick = () => pickerCtx && pickerCtx.onPick(it);

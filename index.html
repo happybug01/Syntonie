@@ -434,6 +434,20 @@
   </div>
 </div>
 
+<script>
+// Auto-guérison : si un vieux service worker sert un app.js cassé (boutons morts),
+// on détecte que l'app n'a pas démarré, on supprime SW + caches, et on recharge UNE fois.
+window.addEventListener('load', () => {
+  setTimeout(() => {
+    if (!window.SYN && !sessionStorage.getItem('rp.selfheal')) {
+      sessionStorage.setItem('rp.selfheal', '1');
+      if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {});
+      if (window.caches) caches.keys().then(ks => ks.forEach(k => caches.delete(k))).catch(() => {});
+      setTimeout(() => location.reload(), 900);
+    }
+  }, 2500);
+});
+</script>
 <script type="module" src="app.js"></script>
 <script type="module" src="app2.js"></script>
 </body>
