@@ -1228,20 +1228,8 @@ export async function ytFindTrack(track) {
 // (paramètre callback=). Le CDN des previews (cdnt-preview.dzcdn.net) envoie
 // Access-Control-Allow-Origin: * -> lisible directement dans un <audio>.
 // ============================================================
-function jsonp(url) {
-  return new Promise((resolve, reject) => {
-    const cb = '__dzjp' + Math.random().toString(36).slice(2);
-    const s = document.createElement('script');
-    const timer = setTimeout(() => { cleanup(); reject(new Error('Deezer JSONP timeout')); }, 10000);
-    const cleanup = () => { clearTimeout(timer); try { delete window[cb]; } catch { window[cb] = undefined; } s.remove(); };
-    window[cb] = (data) => { cleanup(); resolve(data); };
-    s.onerror = () => { cleanup(); reject(new Error('Deezer JSONP erreur réseau')); };
-    s.src = url + (url.includes('?') ? '&' : '?') + 'callback=' + cb;
-    document.head.appendChild(s);
-  });
-}
-
 // URL d'extrait 30 s Deezer pour un morceau quelconque (cache local par track.id). null si rien trouvé.
+// Réutilise le jsonp() existant (ligne ~404) : api.deezer.com bloqué en CORS navigateur.
 export async function deezerPreviewFor(track) {
   try {
     let map = {};
